@@ -118,6 +118,7 @@ Future<void> _showEditCustomerDialog(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(AppLang.t('Edit Pelanggan', 'Edit Customer')),
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -189,7 +190,7 @@ Future<void> _confirmDeleteCustomer(
       content: Text(
         AppLang.t(
           'Yakin ingin menghapus "${customer.name}" beserta riwayat transaksinya?',
-          'Are you sure you want to delete "${customer.name}"?',
+          'Are you sure you want to delete "${customer.name}" and their transaction history?',
         ),
       ),
       actions: [
@@ -208,8 +209,10 @@ Future<void> _confirmDeleteCustomer(
 
   if (confirm == true && customer.id != null) {
     final db = await DatabaseHelper.instance.database;
-    await db.delete('transactions', where: 'customer_id = ?', whereArgs: [customer.id]);
-    await db.delete('customers', where: 'id = ?', whereArgs: [customer.id]);
+    await db.transaction((txn) async {
+      await txn.delete('transactions', where: 'customer_id = ?', whereArgs: [customer.id]);
+      await txn.delete('customers', where: 'id = ?', whereArgs: [customer.id]);
+    });
     onUpdated?.call();
   }
 }
@@ -220,7 +223,7 @@ Future<void> showCustomerDetailSheet(
   required BusinessMode mode,
   VoidCallback? onUpdated,
 }) async {
-  final allTx = await DatabaseHelper.instance.getTransactions(mode: mode, limit: 200);
+  final allTx = await DatabaseHelper.instance.getTransactions(mode: mode, limit: 1000000);
   final customerTx = allTx.where((t) => t.customerId == customer.id).toList();
 
   if (!context.mounted) return;
