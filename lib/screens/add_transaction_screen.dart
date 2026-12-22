@@ -6,15 +6,9 @@ import '../models/business_mode.dart';
 import '../models/customer.dart';
 import '../models/preset.dart';
 import '../models/transaction.dart';
+import '../utils/app_lang.dart';
 import '../utils/currency_formatter.dart';
 
-/// Quick transaction entry used by all three modes (SPEC.md §1).
-///
-/// Big preset buttons fill the form in one tap; the type selector covers
-/// cash sales, credit sales, debt repayment, and (galon mode only)
-/// container deposit/return. Saving runs [DatabaseHelper.insertTransaction],
-/// which keeps debt/container balances consistent in one SQLite transaction
-/// (SPEC.md §3.3). Popping with `true` tells [HomeScreen] to reload.
 class AddTransactionScreen extends StatefulWidget {
   const AddTransactionScreen({super.key, required this.mode});
 
@@ -26,11 +20,14 @@ class AddTransactionScreen extends StatefulWidget {
 
 class _AddTransactionScreenState extends State<AddTransactionScreen> {
   static const List<String> _units = ['galon', 'tabung', 'kg', 'porsi', 'pcs'];
+  static const int _newCustomerSentinel = -1;
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _qtyController = TextEditingController(text: '1');
   final TextEditingController _priceController = TextEditingController();
   final TextEditingController _amountController = TextEditingController();
+  final TextEditingController _newCustomerNameController = TextEditingController();
+  final TextEditingController _newCustomerPhoneController = TextEditingController();
 
   String _unit = 'galon';
   TransactionType _type = TransactionType.sale;
@@ -54,6 +51,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     _qtyController.dispose();
     _priceController.dispose();
     _amountController.dispose();
+    _newCustomerNameController.dispose();
+    _newCustomerPhoneController.dispose();
     super.dispose();
   }
 
@@ -68,7 +67,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     });
   }
 
-  /// Container movements only make sense in the galon/gas mode.
   List<TransactionType> get _availableTypes {
     if (widget.mode == BusinessMode.galon) {
       return TransactionType.values;
@@ -81,9 +79,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   }
 
   bool get _needsCustomer => _type != TransactionType.sale;
+  bool get _isCreatingNewCustomer => _customerId == _newCustomerSentinel;
 
-  double get _quantityStep =>
-      widget.mode == BusinessMode.laundry ? 0.5 : 1;
+  double get _quantityStep => widget.mode == BusinessMode.laundry ? 0.5 : 1;
 
   double get _quantity =>
       double.tryParse(_qtyController.text.replaceAll(',', '.')) ?? 0;
@@ -109,95 +107,110 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   void _changeType(TransactionType type) {
     setState(() {
       _type = type;
+      if (type != TransactionType.sale && _customerId == null) {
+        _customerId = _newCustomerSentinel;
+      }
       switch (type) {
         case TransactionType.sale:
         case TransactionType.credit:
-          _nameController.clear();
+          break;
         case TransactionType.repayment:
-          _nameController.text = 'Pelunasan utang';
+          _nameController.text = AppLang.t('Pelunasan utang', 'Debt repayment');
         case TransactionType.containerIn:
-          _nameController.text = 'Setor tabung';
+          _nameController.text = AppLang.t('Setor tabung', 'Container deposit');
         case TransactionType.containerOut:
-          _nameController.text = 'Retur tabung';
+          _nameController.text = AppLang.t('Retur tabung', 'Container return');
       }
     });
   }
 
   Future<void> _save() async {
-    final messenger = ScaffoldMessenger.of(context);
-    String? error;
-    Transaction? tx;
+    if (_saving) return;
 
+    int? resolvedCustomerId = _isCreatingNewCustomer ? null : _customerId;
+
+    if (_isCreatingNewCustomer) {
+      final newName = _newCustomerNameController.text.trim();
+      if (newName.isEmpty) {
+        _showError(AppLang.t('Nama pelanggan baru wajib diisi.', 'New customer name is required.'));
+        return;
+      }
+      final newCustomer = Customer(
+        mode: widget.mode,
+        name: newName,
+        phone: _newCustomerPhoneController.text.trim().isEmpty
+            ? null
+            : _newCustomerPhoneController.text.trim(),
+      );
+      resolvedCustomerId = await DatabaseHelper.instance.insertCustomer(newCustomer);
+    }
+
+    if (_needsCustomer && resolvedCustomerId == null) {
+      _showError(AppLang.t('Pilih atau tambah pelanggan baru terlebih dahulu.', 'Please select or add a customer first.'));
+      return;
+    }
+
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      _showError(AppLang.t('Nama item wajib diisi.', 'Item name is required.'));
+      return;
+    }
+
+    final Transaction tx;
     switch (_type) {
       case TransactionType.sale:
       case TransactionType.credit:
-        final name = _nameController.text.trim();
+        final qty = _quantity;
         final price = _unitPrice;
-        if (name.isEmpty) {
-          error = 'Nama item wajib diisi.';
-        } else if (_quantity <= 0) {
-          error = 'Jumlah harus lebih dari 0.';
-        } else if (price <= 0) {
-          error = 'Harga satuan harus lebih dari 0.';
-        } else {
-          tx = Transaction(
-            mode: widget.mode,
-            type: _type,
-            customerId: _customerId,
-            itemName: name,
-            quantity: _quantity,
-            unit: _unit,
-            unitPrice: price,
-            totalPrice: (_quantity * price).round(),
-            paymentMethod: _paymentMethod,
-          );
+        if (qty <= 0 || price <= 0) {
+          _showError(AppLang.t('Jumlah dan harga satuan harus lebih dari 0.', 'Quantity and unit price must be greater than 0.'));
+          return;
         }
+        tx = Transaction(
+          customerId: resolvedCustomerId,
+          mode: widget.mode,
+          type: _type,
+          itemName: name,
+          quantity: qty,
+          unit: _unit,
+          unitPrice: price,
+          totalPrice: (qty * price).round(),
+          paymentMethod: _type == TransactionType.sale ? _paymentMethod : null,
+        );
       case TransactionType.repayment:
         final amount = int.tryParse(_amountController.text) ?? 0;
-        if (_customerId == null) {
-          error = 'Pilih pelanggan untuk pelunasan.';
-        } else if (amount <= 0) {
-          error = 'Nominal pelunasan harus lebih dari 0.';
-        } else {
-          tx = Transaction(
-            mode: widget.mode,
-            type: _type,
-            customerId: _customerId,
-            itemName: 'Pelunasan utang',
-            quantity: 1,
-            unit: _unit,
-            unitPrice: amount,
-            totalPrice: amount,
-            paymentMethod: _paymentMethod,
-          );
+        if (amount <= 0) {
+          _showError(AppLang.t('Nominal pelunasan harus lebih dari 0.', 'Repayment amount must be greater than 0.'));
+          return;
         }
+        tx = Transaction(
+          customerId: resolvedCustomerId,
+          mode: widget.mode,
+          type: _type,
+          itemName: name,
+          quantity: 1,
+          unit: 'kali',
+          unitPrice: amount,
+          totalPrice: amount,
+          paymentMethod: _paymentMethod,
+        );
       case TransactionType.containerIn:
       case TransactionType.containerOut:
-        if (_customerId == null) {
-          error = 'Pilih pelanggan untuk pencatatan tabung.';
-        } else if (_quantity < 1) {
-          error = 'Jumlah tabung minimal 1.';
-        } else {
-          tx = Transaction(
-            mode: widget.mode,
-            type: _type,
-            customerId: _customerId,
-            itemName: _type == TransactionType.containerIn
-                ? 'Setor tabung'
-                : 'Retur tabung',
-            quantity: _quantity.round().toDouble(),
-            unit: _unit,
-            unitPrice: 0,
-            totalPrice: 0,
-          );
+        final count = int.tryParse(_qtyController.text) ?? 0;
+        if (count <= 0) {
+          _showError(AppLang.t('Jumlah tabung harus lebih dari 0.', 'Container count must be greater than 0.'));
+          return;
         }
-    }
-
-    if (error != null || tx == null) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(error ?? 'Transaksi gagal dibuat.')),
-      );
-      return;
+        tx = Transaction(
+          customerId: resolvedCustomerId,
+          mode: widget.mode,
+          type: _type,
+          itemName: name,
+          quantity: count.toDouble(),
+          unit: 'tabung',
+          unitPrice: 0,
+          totalPrice: 0,
+        );
     }
 
     setState(() => _saving = true);
@@ -205,318 +218,260 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       await DatabaseHelper.instance.insertTransaction(tx);
       if (!mounted) return;
       Navigator.pop(context, true);
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      messenger.showSnackBar(
-        SnackBar(content: Text('Gagal menyimpan: $e')),
-      );
+      _showError(AppLang.t('Gagal menyimpan: $error', 'Failed to save: $error'));
     }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isSaleLike =
+    final isLineItem =
         _type == TransactionType.sale || _type == TransactionType.credit;
-    final isRepayment = _type == TransactionType.repayment;
-    final needsCustomer = _needsCustomer;
+    final total = (_quantity * _unitPrice).round();
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Transaksi Baru • ${widget.mode.label}'),
+        title: Text(
+          '${AppLang.t('Tambah Transaksi', 'Add Transaction')} • ${widget.mode.label}',
+        ),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          // --- Quick presets ------------------------------------------------
           if (_presets.isNotEmpty) ...[
-            Text('Pilih cepat', style: theme.textTheme.titleSmall),
+            Text(
+              AppLang.t('Preset Cepat', 'Quick Presets'),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
                 for (final preset in _presets)
-                  _PresetButton(
-                    preset: preset,
-                    onTap: () => _applyPreset(preset),
+                  ActionChip(
+                    label: Text(
+                      '${preset.itemName} (${formatRupiah(preset.unitPrice)})',
+                    ),
+                    onPressed: () => _applyPreset(preset),
                   ),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
           ],
-
-          // --- Item ----------------------------------------------------------
-          Text('Item', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          TextFormField(
-            controller: _nameController,
-            readOnly: !isSaleLike,
-            decoration: InputDecoration(
-              labelText: 'Nama item',
-              hintText: isSaleLike ? 'Contoh: Air galon 19L' : null,
-              border: const OutlineInputBorder(),
-            ),
-            textInputAction: TextInputAction.next,
-          ),
-          const SizedBox(height: 12),
-
-          // --- Unit + quantity stepper --------------------------------------
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 130,
-                child: DropdownButtonFormField<String>(
-                  value: _unit,
-                  decoration: const InputDecoration(
-                    labelText: 'Satuan',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: [
-                    for (final unit in _units)
-                      DropdownMenuItem(value: unit, child: Text(unit)),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _unit = value);
-                  },
+          SegmentedButton<TransactionType>(
+            segments: [
+              for (final type in _availableTypes)
+                ButtonSegment<TransactionType>(
+                  value: type,
+                  label: Text(type.label),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Jumlah', style: theme.textTheme.bodySmall),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        SizedBox(
-                          width: 48,
-                          height: 48,
-                          child: IconButton.filledTonal(
-                            icon: const Icon(Icons.remove),
-                            onPressed: () => _bumpQuantity(-_quantityStep),
-                          ),
-                        ),
-                        Expanded(
-                          child: Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 8),
-                            child: TextFormField(
-                              controller: _qtyController,
-                              textAlign: TextAlign.center,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.allow(
-                                  RegExp(r'[0-9.,]'),
-                                ),
-                              ],
-                              decoration: const InputDecoration(
-                                border: OutlineInputBorder(),
-                                contentPadding: EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 48,
-                          height: 48,
-                          child: IconButton.filledTonal(
-                            icon: const Icon(Icons.add),
-                            onPressed: () => _bumpQuantity(_quantityStep),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
             ],
+            selected: {_type},
+            onSelectionChanged: (values) => _changeType(values.first),
           ),
-
-          // --- Price / amount ------------------------------------------------
-          if (isSaleLike) ...[
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _priceController,
-              decoration: const InputDecoration(
-                labelText: 'Harga satuan (Rp)',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            ),
-          ] else if (isRepayment) ...[
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _amountController,
-              decoration: const InputDecoration(
-                labelText: 'Nominal dibayar (Rp)',
-                border: OutlineInputBorder(),
-              ),
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            ),
-          ],
-
-          // --- Customer ------------------------------------------------------
-          const SizedBox(height: 20),
-          Text('Pelanggan', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           DropdownButtonFormField<int?>(
             value: _customerId,
             decoration: InputDecoration(
-              labelText: needsCustomer
-                  ? 'Pelanggan (wajib)'
-                  : 'Pelanggan (opsional)',
+              labelText: _needsCustomer
+                  ? AppLang.t('Pelanggan *', 'Customer *')
+                  : AppLang.t('Pelanggan (opsional)', 'Customer (optional)'),
               border: const OutlineInputBorder(),
-              helperText: needsCustomer && _customerId == null
-                  ? 'Jenis transaksi ini membutuhkan pelanggan.'
-                  : null,
             ),
             items: [
-              const DropdownMenuItem<int?>(
-                value: null,
-                child: Text('Pelanggan umum'),
+              if (!_needsCustomer)
+                DropdownMenuItem<int?>(
+                  value: null,
+                  child: Text(
+                    AppLang.t('Umum (tanpa nama)', 'Walk-in (no name)'),
+                  ),
+                ),
+              DropdownMenuItem<int?>(
+                value: _newCustomerSentinel,
+                child: Text(
+                  AppLang.t('+ Tambah Pelanggan Baru', '+ Add New Customer'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.indigo,
+                  ),
+                ),
               ),
               for (final customer in _customers)
                 DropdownMenuItem<int?>(
                   value: customer.id,
-                  child: Text(
-                    customer.phone == null || customer.phone!.isEmpty
-                        ? customer.name
-                        : '${customer.name} • ${customer.phone}',
-                  ),
+                  child: Text(customer.name),
                 ),
             ],
             onChanged: (value) => setState(() => _customerId = value),
           ),
-
-          // --- Transaction type ----------------------------------------------
-          const SizedBox(height: 20),
-          Text('Jenis transaksi', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final type in _availableTypes)
-                ChoiceChip(
-                  label: Text(_typeShortLabel(type)),
-                  selected: _type == type,
-                  onSelected: (_) => _changeType(type),
+          if (_isCreatingNewCustomer) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _newCustomerNameController,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: AppLang.t('Nama Pelanggan Baru *', 'New Customer Name *'),
+                hintText: AppLang.t('Contoh: Bu Sari Blok B2', 'e.g. Mrs. Sari'),
+                prefixIcon: const Icon(Icons.person_add_alt_1),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _newCustomerPhoneController,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(
+                labelText: AppLang.t(
+                  'No. WhatsApp (opsional)',
+                  'WhatsApp Number (optional)',
                 ),
-            ],
+                hintText: '08123456789',
+                prefixIcon: const Icon(Icons.chat_outlined),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          TextField(
+            controller: _nameController,
+            decoration: InputDecoration(
+              labelText: AppLang.t('Nama Item', 'Item Name'),
+              border: const OutlineInputBorder(),
+            ),
           ),
-
-          // --- Payment method -------------------------------------------------
-          if (isSaleLike || isRepayment) ...[
-            const SizedBox(height: 20),
-            Text('Pembayaran', style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
+          const SizedBox(height: 12),
+          if (_type == TransactionType.repayment)
+            TextField(
+              controller: _amountController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: AppLang.t('Nominal Pelunasan', 'Repayment Amount'),
+                prefixText: 'Rp ',
+                border: const OutlineInputBorder(),
+              ),
+            )
+          else ...[
+            Row(
               children: [
-                for (final method in PaymentMethod.values)
-                  ChoiceChip(
-                    label: Text(_paymentLabel(method)),
-                    selected: _paymentMethod == method,
-                    onSelected: (_) =>
-                        setState(() => _paymentMethod = method),
+                IconButton.outlined(
+                  onPressed: () => _bumpQuantity(-_quantityStep),
+                  icon: const Icon(Icons.remove),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _qtyController,
+                    onChanged: (_) => setState(() {}),
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: AppLang.t('Jumlah', 'Quantity'),
+                      border: const OutlineInputBorder(),
+                    ),
                   ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.outlined(
+                  onPressed: () => _bumpQuantity(_quantityStep),
+                  icon: const Icon(Icons.add),
+                ),
+                if (isLineItem) ...[
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 112,
+                    child: DropdownButtonFormField<String>(
+                      value: _unit,
+                      decoration: InputDecoration(
+                        labelText: AppLang.t('Satuan', 'Unit'),
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        for (final unit in _units)
+                          DropdownMenuItem<String>(
+                            value: unit,
+                            child: Text(unit),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value != null) setState(() => _unit = value);
+                      },
+                    ),
+                  ),
+                ],
               ],
             ),
           ],
-
-          // --- Total preview + save -------------------------------------------
-          const SizedBox(height: 24),
-          if (isSaleLike)
-            Text(
-              'Total: ${formatRupiah((_quantity * _unitPrice).round())}',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
+          if (isLineItem) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _priceController,
+              onChanged: (_) => setState(() {}),
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: AppLang.t('Harga Satuan', 'Unit Price'),
+                prefixText: 'Rp ',
+                border: const OutlineInputBorder(),
               ),
             ),
-          const SizedBox(height: 12),
+          ],
+          if (_type == TransactionType.sale ||
+              _type == TransactionType.repayment) ...[
+            const SizedBox(height: 16),
+            SegmentedButton<PaymentMethod>(
+              segments: [
+                for (final method in PaymentMethod.values)
+                  ButtonSegment<PaymentMethod>(
+                    value: method,
+                    label: Text(method.label),
+                  ),
+              ],
+              selected: {_paymentMethod},
+              onSelectionChanged: (values) =>
+                  setState(() => _paymentMethod = values.first),
+            ),
+          ],
+          if (isLineItem) ...[
+            const SizedBox(height: 16),
+            Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(AppLang.t('Total', 'Total')),
+                    Text(
+                      formatRupiah(total),
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
           FilledButton.icon(
             onPressed: _saving ? null : _save,
-            icon: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.check_circle_outline),
-            label: Text(_saving ? 'Menyimpan…' : 'Simpan Transaksi'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(56),
-              textStyle: theme.textTheme.titleMedium,
+            icon: const Icon(Icons.check),
+            label: Text(
+              _saving
+                  ? AppLang.t('Menyimpan...', 'Saving...')
+                  : AppLang.t('Simpan Transaksi', 'Save Transaction'),
             ),
           ),
-          const SizedBox(height: 24),
         ],
       ),
     );
-  }
-}
-
-/// Big two-line preset button: name on top, price/unit below.
-class _PresetButton extends StatelessWidget {
-  const _PresetButton({required this.preset, required this.onTap});
-
-  final Preset preset;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return FilledButton.tonal(
-      onPressed: onTap,
-      style: FilledButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(preset.name, style: theme.textTheme.labelLarge),
-          const SizedBox(height: 2),
-          Text(
-            '${formatRupiah(preset.unitPrice)}/${preset.unit}',
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-String _typeShortLabel(TransactionType type) {
-  switch (type) {
-    case TransactionType.sale:
-      return 'Penjualan';
-    case TransactionType.credit:
-      return 'Bon (Piutang)';
-    case TransactionType.repayment:
-      return 'Pelunasan';
-    case TransactionType.containerIn:
-      return 'Setor Tabung';
-    case TransactionType.containerOut:
-      return 'Retur Tabung';
-  }
-}
-
-String _paymentLabel(PaymentMethod method) {
-  switch (method) {
-    case PaymentMethod.cash:
-      return 'Tunai';
-    case PaymentMethod.qris:
-      return 'QRIS';
-    case PaymentMethod.transfer:
-      return 'Transfer';
   }
 }
