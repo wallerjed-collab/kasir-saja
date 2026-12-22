@@ -1,4 +1,4 @@
-/// The three home-business modes supported by Kasir Mikro.
+﻿/// The three home-business modes supported by Kasir saja.
 ///
 /// The enum [name] (lowercase) is the raw value stored in the database
 /// `mode` column: `galon`, `laundry`, `katering` (SPEC.md §3.1).

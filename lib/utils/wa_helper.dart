@@ -1,8 +1,9 @@
-import 'package:intl/intl.dart';
+﻿import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'app_lang.dart';
+
 class WaHelper {
-  /// Mengubah nomor HP lokal (0812xxx) menjadi format internasional (62812xxx)
   static String formatPhone(String rawPhone) {
     String clean = rawPhone.replaceAll(RegExp(r'[^0-9]'), '');
     if (clean.startsWith('0')) {
@@ -13,7 +14,6 @@ class WaHelper {
     return clean;
   }
 
-  /// Format angka ke Rupiah (Rp15.000)
   static String formatRupiah(num amount) {
     final formatter = NumberFormat.currency(
       locale: 'id_ID',
@@ -23,7 +23,6 @@ class WaHelper {
     return formatter.format(amount);
   }
 
-  /// Menyusun pesan otomatis sesuai jenis layanan & status
   static String buildReminderMessage({
     required String customerName,
     required String serviceType,
@@ -32,32 +31,47 @@ class WaHelper {
     int borrowedContainers = 0,
     String status = '',
   }) {
+    final isEn = AppLang.isEn;
     final buffer = StringBuffer();
-    buffer.writeln('Halo Kak *$customerName*,');
+    buffer.writeln(isEn ? 'Hello *$customerName*,' : 'Halo Kak *$customerName*,');
 
     if (serviceType.toLowerCase().contains('laundry') &&
         status.toUpperCase() == 'SELESAI') {
       buffer.writeln(
-          'Cucian Anda (*$itemsSummary*) sudah *SELESAI* dan siap diambil/diantar.');
+        isEn
+            ? 'Your laundry (*$itemsSummary*) is *READY* for pickup/delivery.'
+            : 'Cucian Anda (*$itemsSummary*) sudah *SELESAI* dan siap diambil/diantar.',
+      );
     } else if (borrowedContainers > 0) {
       buffer.writeln(
-          'Sekadar mengingatkan untuk peminjaman *$borrowedContainers galon/tabung* ($itemsSummary).');
+        isEn
+            ? 'Friendly reminder: *$borrowedContainers borrowed gallon/gas container(s)* ($itemsSummary).'
+            : 'Sekadar mengingatkan untuk peminjaman *$borrowedContainers galon/tabung* ($itemsSummary).',
+      );
     } else {
-      buffer.writeln('Berikut info pesanan Anda (*$itemsSummary*):');
+      buffer.writeln(
+        isEn
+            ? 'Here are your order details (*$itemsSummary*):'
+            : 'Berikut info pesanan Anda (*$itemsSummary*):',
+      );
     }
 
     if (unpaidAmount > 0) {
       buffer.writeln(
-          'Sisa tagihan yang belum dibayar: *${formatRupiah(unpaidAmount)}*.');
+        isEn
+            ? 'Remaining unpaid balance: *${formatRupiah(unpaidAmount)}*.'
+            : 'Sisa tagihan yang belum dibayar: *${formatRupiah(unpaidAmount)}*.',
+      );
     } else {
-      buffer.writeln('Status pembayaran: *LUNAS*.');
+      buffer.writeln(
+        isEn ? 'Payment status: *PAID*.' : 'Status pembayaran: *LUNAS*.',
+      );
     }
 
-    buffer.write('\nTerima kasih banyak!');
+    buffer.write(isEn ? '\nThank you!' : '\nTerima kasih banyak!');
     return buffer.toString();
   }
 
-  /// Membuka WhatsApp langsung ke chat pelanggan dengan nomor & pesan terisi otomatis
   static Future<bool> sendWhatsApp({
     required String phone,
     required String message,
@@ -65,12 +79,7 @@ class WaHelper {
     final formattedPhone = formatPhone(phone);
     if (formattedPhone.isEmpty) return false;
 
-    final waUri = Uri.https(
-      'wa.me',
-      '/$formattedPhone',
-      {'text': message},
-    );
-
+    final waUri = Uri.https('wa.me', '/$formattedPhone', {'text': message});
     if (await canLaunchUrl(waUri)) {
       return await launchUrl(waUri, mode: LaunchMode.externalApplication);
     }

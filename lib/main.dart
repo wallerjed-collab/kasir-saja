@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
@@ -51,7 +51,7 @@ class _KasirMikroAppState extends State<KasirMikroApp> {
   Widget build(BuildContext context) {
     final mode = _activeMode;
     return MaterialApp(
-      title: 'Kasir Mikro',
+      title: 'Kasir saja',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../db/database_helper.dart';
 import '../models/business_mode.dart';
 import '../models/customer.dart';
 import '../models/transaction.dart';
+import '../utils/app_lang.dart';
 import '../utils/wa_helper.dart';
 
 class DueListScreen extends StatefulWidget {
@@ -51,7 +52,14 @@ class _DueListScreenState extends State<DueListScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memuat daftar tagihan: $e')),
+        SnackBar(
+          content: Text(
+            AppLang.t(
+              'Gagal memuat daftar tagihan: $e',
+              'Failed to load receivables: $e',
+            ),
+          ),
+        ),
       );
     }
   }
@@ -63,13 +71,13 @@ class _DueListScreenState extends State<DueListScreen> {
       customerId: customer.id,
       mode: widget.mode,
       type: TransactionType.repayment,
-      itemName: 'Pelunasan Kasbon',
+      itemName: AppLang.t('Pelunasan Kasbon', 'Debt Settlement'),
       quantity: 1,
       unit: 'kali',
       unitPrice: customer.debt,
       totalPrice: customer.debt,
       paymentMethod: PaymentMethod.cash,
-      note: 'Dilunasi dari daftar tagihan',
+      note: AppLang.t('Dilunasi dari daftar tagihan', 'Settled from due list'),
     );
 
     await DatabaseHelper.instance.insertTransaction(tx);
@@ -83,12 +91,12 @@ class _DueListScreenState extends State<DueListScreen> {
       customerId: customer.id,
       mode: widget.mode,
       type: TransactionType.containerOut,
-      itemName: 'Pengembalian Galon/Tabung',
+      itemName: AppLang.t('Pengembalian Galon/Tabung', 'Container Return'),
       quantity: customer.containerBalance.toDouble(),
       unit: 'unit',
       unitPrice: 0,
       totalPrice: 0,
-      note: 'Dikembalikan penuh',
+      note: AppLang.t('Dikembalikan penuh', 'Fully returned'),
     );
 
     await DatabaseHelper.instance.insertTransaction(tx);
@@ -101,13 +109,16 @@ class _DueListScreenState extends State<DueListScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _customers.isEmpty
-              ? const Center(
+              ? Center(
                   child: Padding(
-                    padding: EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(24),
                     child: Text(
-                      'Semua beres!\nTidak ada kasbon atau pinjaman galon/tabung saat ini.',
+                      AppLang.t(
+                        'Semua beres!\nTidak ada kasbon atau pinjaman galon/tabung saat ini.',
+                        'All clear!\nNo unpaid debts or lent containers right now.',
+                      ),
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 16, color: Colors.grey),
+                      style: const TextStyle(fontSize: 16, color: Colors.grey),
                     ),
                   ),
                 )
@@ -142,7 +153,7 @@ class _DueListScreenState extends State<DueListScreen> {
                                     Chip(
                                       backgroundColor: Colors.red.shade600,
                                       label: Text(
-                                        'Kasbon ${WaHelper.formatRupiah(c.debt)}',
+                                        '${AppLang.t('Kasbon', 'Debt')} ${WaHelper.formatRupiah(c.debt)}',
                                         style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
@@ -154,13 +165,18 @@ class _DueListScreenState extends State<DueListScreen> {
                               if ((c.address ?? '').isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
-                                  child: Text('Alamat: ${c.address}'),
+                                  child: Text(
+                                    '${AppLang.t('Alamat', 'Address')}: ${c.address}',
+                                  ),
                                 ),
                               if (c.containerBalance > 0)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
                                   child: Text(
-                                    'Pinjam Galon/Tabung: ${c.containerBalance} unit',
+                                    AppLang.t(
+                                      'Pinjam Galon/Tabung: ${c.containerBalance} unit',
+                                      'Lent Containers: ${c.containerBalance} unit(s)',
+                                    ),
                                     style: TextStyle(
                                       color: Colors.orange.shade800,
                                       fontWeight: FontWeight.w600,
@@ -178,12 +194,13 @@ class _DueListScreenState extends State<DueListScreen> {
                                       foregroundColor: Colors.white,
                                     ),
                                     icon: const Icon(Icons.chat, size: 18),
-                                    label: const Text('Kirim WA'),
+                                    label: Text(AppLang.t('Kirim WA', 'Send WA')),
                                     onPressed: () async {
                                       final msg = WaHelper.buildReminderMessage(
                                         customerName: c.name,
                                         serviceType: widget.mode.name,
-                                        itemsSummary: 'Layanan ${widget.mode.name}',
+                                        itemsSummary:
+                                            '${AppLang.t('Layanan', 'Service')} ${widget.mode.name}',
                                         unpaidAmount: c.debt,
                                         borrowedContainers: c.containerBalance,
                                       );
@@ -194,9 +211,12 @@ class _DueListScreenState extends State<DueListScreen> {
                                       if (!sent && context.mounted) {
                                         ScaffoldMessenger.of(context)
                                             .showSnackBar(
-                                          const SnackBar(
+                                          SnackBar(
                                             content: Text(
-                                              'Nomor WA kosong atau WhatsApp tidak terpasang.',
+                                              AppLang.t(
+                                                'Nomor WA kosong atau WhatsApp tidak terpasang.',
+                                                'WhatsApp number is empty or WhatsApp is not installed.',
+                                              ),
                                             ),
                                           ),
                                         );
@@ -209,7 +229,7 @@ class _DueListScreenState extends State<DueListScreen> {
                                         Icons.check_circle_outline,
                                         size: 18,
                                       ),
-                                      label: const Text('Lunasi'),
+                                      label: Text(AppLang.t('Lunasi', 'Settle')),
                                       onPressed: () => _settleDebt(c),
                                     ),
                                   if (c.containerBalance > 0)
@@ -218,7 +238,9 @@ class _DueListScreenState extends State<DueListScreen> {
                                         Icons.local_drink_outlined,
                                         size: 18,
                                       ),
-                                      label: const Text('Galon Kembali'),
+                                      label: Text(
+                                        AppLang.t('Galon Kembali', 'Returned'),
+                                      ),
                                       onPressed: () => _returnContainers(c),
                                     ),
                                 ],

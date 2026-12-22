@@ -1,4 +1,4 @@
-import 'package:path/path.dart' as p;
+﻿import 'package:path/path.dart' as p;
 // sqflite also exports a `Transaction` class that collides with the model of
 // the same name. It is hidden here; the `db.transaction` callback parameter
 // type is inferred, so nothing is lost.
@@ -42,7 +42,7 @@ class DailySummary {
   final int containersLent;
 }
 
-/// SQLite data layer for Kasir Mikro (SPEC.md §3).
+/// SQLite data layer for Kasir saja (SPEC.md §3).
 ///
 /// Responsibilities:
 /// - open/migrate the database and enable foreign keys;

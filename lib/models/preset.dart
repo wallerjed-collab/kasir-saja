@@ -1,4 +1,4 @@
-import 'business_mode.dart';
+﻿import 'business_mode.dart';
 
 /// A quick-tap product/price template; mirrors the `presets` table
 /// (SPEC.md §3.4). Presets are the fast-path buttons on transaction

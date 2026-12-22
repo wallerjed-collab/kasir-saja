@@ -1,4 +1,4 @@
-import 'business_mode.dart';
+﻿import 'business_mode.dart';
 
 /// Kinds of transactions stored in `transactions.type`.
 ///

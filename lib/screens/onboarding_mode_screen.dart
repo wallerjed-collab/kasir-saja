@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../models/business_mode.dart';
 
@@ -25,7 +25,7 @@ class OnboardingModeScreen extends StatelessWidget {
                 children: [
                   const SizedBox(height: 32),
                   Text(
-                    'Kasir Mikro',
+                    'Kasir saja',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,

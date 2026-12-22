@@ -1,4 +1,4 @@
-import 'package:intl/intl.dart';
+﻿import 'package:intl/intl.dart';
 
 final NumberFormat _decimal = NumberFormat.decimalPattern('id_ID');
 

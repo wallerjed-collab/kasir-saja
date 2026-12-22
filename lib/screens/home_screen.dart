@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 import '../db/database_helper.dart';
 import '../models/business_mode.dart';
@@ -58,7 +58,7 @@ class _HomeScreenState extends State<HomeScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Kasir Mikro • ${widget.mode.label}'),
+        title: Text('Kasir saja • ${widget.mode.label}'),
         actions: [
           TextButton.icon(
             onPressed: widget.onSwitchMode,
@@ -172,7 +172,7 @@ class _SummaryContent extends StatelessWidget {
         icon: Icons.payments_outlined,
         label: 'Cicilan masuk hari ini',
         value: formatRupiah(summary.collected),
-        caption: 'pelunasan utang',
+        caption: AppLang.t('pelunasan utang', 'debt payments'),
         color: Colors.green,
       ),
       _StatCard(
@@ -187,7 +187,7 @@ class _SummaryContent extends StatelessWidget {
           icon: Icons.inventory_2_outlined,
           label: 'Galon/tabung dipinjam',
           value: '${summary.containersLent} unit',
-          caption: 'belum dikembalikan',
+          caption: AppLang.t('belum dikembalikan', 'not yet returned'),
           color: theme.colorScheme.tertiary,
         ),
     ];
