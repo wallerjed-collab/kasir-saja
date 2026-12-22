@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import '../utils/app_lang.dart';
+import 'package:flutter/material.dart';
 
 import '../db/database_helper.dart';
 import '../models/business_mode.dart';
