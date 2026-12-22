@@ -27,9 +27,9 @@ enum TransactionType {
       case TransactionType.repayment:
         return AppLang.t('Bayar Utang', 'Debt Payment');
       case TransactionType.containerIn:
-        return AppLang.t('Pinjam Tabung', 'Container Lent');
+        return AppLang.t('Pinjam', 'Lent');
       case TransactionType.containerOut:
-        return AppLang.t('Tabung Kembali', 'Container Returned');
+        return AppLang.t('Kembali', 'Returned');
     }
   }
 
@@ -135,6 +135,16 @@ class Transaction {
     if (createdAt.isNotEmpty) map['created_at'] = createdAt;
     return map;
   }
+
+  /// Which balance column a lend/return row belongs to.
+  String get balanceColumn =>
+      unit == 'galon' ? 'gallon_balance' : 'container_balance';
+
+  /// Amount this row adds to debt: a credit sale or an unpaid rental fee.
+  int get unpaidAmount => type == TransactionType.credit ||
+          (type == TransactionType.containerIn && paymentMethod == null)
+      ? totalPrice
+      : 0;
 
   /// True when this row changes a customer's debt or container balance.
   bool get affectsCustomerBalance =>

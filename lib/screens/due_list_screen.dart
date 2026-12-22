@@ -54,7 +54,7 @@ class _DueListScreenState extends State<DueListScreen> {
       final allTx = await db.getTransactions(mode: widget.mode, limit: 1000000);
 
       final filtered = allCustomers
-          .where((c) => c.debt > 0 || c.containerBalance > 0)
+          .where((c) => c.debt > 0 || c.hasLentContainers)
           .toList()
         ..sort((a, b) => b.debt.compareTo(a.debt));
 
@@ -171,16 +171,17 @@ class _DueListScreenState extends State<DueListScreen> {
     }
   }
 
-  Future<void> _returnContainers(Customer customer) async {
-    if (customer.id == null || customer.containerBalance <= 0) return;
+  Future<void> _returnContainers(
+      Customer customer, String unit, int count) async {
+    if (customer.id == null || count <= 0) return;
 
     final tx = Transaction(
       customerId: customer.id,
       mode: widget.mode,
       type: TransactionType.containerOut,
-      itemName: AppLang.t('Pengembalian Galon/Tabung (${customer.name})', 'Container Return (${customer.name})'),
-      quantity: customer.containerBalance.toDouble(),
-      unit: 'unit',
+      itemName: AppLang.t('$unit kembali (${customer.name})', '$unit returned (${customer.name})'),
+      quantity: count.toDouble(),
+      unit: unit,
       unitPrice: 0,
       totalPrice: 0,
       note: AppLang.t('Dikembalikan penuh', 'Fully returned'),
@@ -318,14 +319,11 @@ class _DueListScreenState extends State<DueListScreen> {
                                     style: TextStyle(fontSize: 13, color: Colors.grey.shade800),
                                   ),
                                 ),
-                              if (c.containerBalance > 0)
+                              if (c.hasLentContainers)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 6),
                                   child: Text(
-                                    AppLang.t(
-                                      'Pinjam Galon/Tabung: ${c.containerBalance} unit',
-                                      'Lent Containers: ${c.containerBalance} unit(s)',
-                                    ),
+                                    '${AppLang.t('Dipinjam', 'Lent')}: ${c.gallonBalance} galon • ${c.containerBalance} tabung',
                                     style: TextStyle(
                                       color: Colors.orange.shade800,
                                       fontWeight: FontWeight.w600,
@@ -353,7 +351,7 @@ class _DueListScreenState extends State<DueListScreen> {
                                         serviceType: widget.mode.name,
                                         itemsSummary: summaryText,
                                         unpaidAmount: c.debt,
-                                        borrowedContainers: c.containerBalance,
+                                        borrowedContainers: c.gallonBalance + c.containerBalance,
                                       );
                                       final sent = await WaHelper.sendWhatsApp(
                                         phone: c.phone ?? '',
@@ -391,18 +389,24 @@ class _DueListScreenState extends State<DueListScreen> {
                                       },
                                     ),
                                   ],
-                                  if (c.containerBalance > 0)
-                                    OutlinedButton.icon(
-                                      icon: const Icon(Icons.local_drink_outlined, size: 18),
-                                      label: Text(AppLang.t('Tabung Kembali', 'All Returned')),
-                                      onPressed: () async {
-                                        if (await _confirm(AppLang.t(
-                                            '${c.containerBalance} tabung dari ${c.name} sudah kembali semua?',
-                                            'All ${c.containerBalance} container(s) returned by ${c.name}?'))) {
-                                          await _returnContainers(c);
-                                        }
-                                      },
-                                    ),
+                                  for (final (unit, count) in [
+                                    ('galon', c.gallonBalance),
+                                    ('tabung', c.containerBalance),
+                                  ])
+                                    if (count > 0)
+                                      OutlinedButton.icon(
+                                        icon: const Icon(Icons.undo, size: 18),
+                                        label: Text(unit == 'galon'
+                                            ? AppLang.t('Galon Kembali', 'Gallons Back')
+                                            : AppLang.t('Tabung Kembali', 'Cylinders Back')),
+                                        onPressed: () async {
+                                          if (await _confirm(AppLang.t(
+                                              '$count $unit dari ${c.name} sudah kembali semua?',
+                                              'All $count $unit returned by ${c.name}?'))) {
+                                            await _returnContainers(c, unit, count);
+                                          }
+                                        },
+                                      ),
                                 ],
                               ),
                             ],

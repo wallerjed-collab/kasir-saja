@@ -222,12 +222,13 @@ Future<void> _editTransaction(
   final isSale = tx.type == TransactionType.sale ||
       tx.type == TransactionType.credit;
   final isPayment = tx.type == TransactionType.repayment;
+  final isLoan = tx.type == TransactionType.containerIn;
   final name = TextEditingController(text: tx.itemName);
   final qty = TextEditingController(text: formatQuantity(tx.quantity));
   final price = TextEditingController(text: '${tx.unitPrice}');
   // null means "Kasbon" (credit).
-  var method = tx.type == TransactionType.credit
-      ? null
+  var method = tx.type == TransactionType.credit || isLoan
+      ? tx.paymentMethod
       : tx.paymentMethod ?? PaymentMethod.cash;
 
   final updated = await showDialog<Transaction>(
@@ -253,7 +254,7 @@ Future<void> _editTransaction(
                   InputDecoration(labelText: AppLang.t('Jumlah', 'Quantity')),
             ),
           ],
-          if (isSale || isPayment) ...[
+          if (isSale || isPayment || isLoan) ...[
             const SizedBox(height: 12),
             TextField(
               controller: price,
@@ -261,7 +262,9 @@ Future<void> _editTransaction(
               decoration: InputDecoration(
                   labelText: isPayment
                       ? AppLang.t('Nominal', 'Amount')
-                      : AppLang.t('Harga Satuan', 'Unit Price')),
+                      : isLoan
+                          ? AppLang.t('Biaya sewa per unit', 'Rental fee per unit')
+                          : AppLang.t('Harga Satuan', 'Unit Price')),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<PaymentMethod?>(
@@ -269,7 +272,7 @@ Future<void> _editTransaction(
               decoration: InputDecoration(
                   labelText: AppLang.t('Pembayaran', 'Payment')),
               items: [
-                if (isSale && tx.customerId != null)
+                if ((isSale || isLoan) && tx.customerId != null)
                   DropdownMenuItem(
                       value: null,
                       child: Text(AppLang.t('Kasbon', 'Credit'))),
@@ -291,7 +294,9 @@ Future<void> _editTransaction(
             final q = isPayment
                 ? 1.0
                 : double.tryParse(qty.text.replaceAll(',', '.')) ?? 0;
-            final p = isSale || isPayment ? int.tryParse(price.text) ?? 0 : 0;
+            final p = isSale || isPayment || isLoan
+                ? int.tryParse(price.text) ?? 0
+                : 0;
             final n = name.text.trim();
             // Invalid input keeps the dialog open.
             if (n.isEmpty || q <= 0) return;
@@ -313,7 +318,7 @@ Future<void> _editTransaction(
                 unit: tx.unit,
                 unitPrice: p,
                 totalPrice: (q * p).round(),
-                paymentMethod: isSale || isPayment ? method : null,
+                paymentMethod: isSale || isPayment || isLoan ? method : null,
                 note: tx.note,
                 createdAt: tx.createdAt,
               ),
@@ -444,9 +449,9 @@ Future<void> _confirmDeleteCustomer(
       content: Text(
         AppLang.t(
           'Hapus "${customer.name}"? Riwayat penjualan tetap tersimpan.'
-          '${customer.debt > 0 || customer.containerBalance > 0 ? '\n\nPERHATIAN: sisa utang ${formatRupiah(customer.debt)} dan ${customer.containerBalance} tabung dipinjam akan hilang dari daftar tagihan.' : ''}',
+          '${customer.debt > 0 || customer.hasLentContainers ? '\n\nPERHATIAN: sisa utang ${formatRupiah(customer.debt)} dan ${customer.gallonBalance} galon dan ${customer.containerBalance} tabung dipinjam akan hilang dari daftar tagihan.' : ''}',
           'Delete "${customer.name}"? Sales history is kept.'
-          '${customer.debt > 0 || customer.containerBalance > 0 ? '\n\nWARNING: unpaid ${formatRupiah(customer.debt)} and ${customer.containerBalance} lent container(s) will leave the collection list.' : ''}',
+          '${customer.debt > 0 || customer.hasLentContainers ? '\n\nWARNING: unpaid ${formatRupiah(customer.debt)} and ${customer.gallonBalance} gallon(s) and ${customer.containerBalance} cylinder(s) will leave the collection list.' : ''}',
         ),
       ),
       actions: [
@@ -584,16 +589,16 @@ Future<void> showCustomerDetailSheet(
               const SizedBox(width: 10),
               Expanded(
                 child: Card(
-                  color: customer.containerBalance > 0 ? Colors.orange.shade50 : Colors.grey.shade100,
+                  color: customer.hasLentContainers ? Colors.orange.shade50 : Colors.grey.shade100,
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(AppLang.t('Pinjam Tabung', 'Lent Containers'), style: const TextStyle(fontSize: 12)),
+                        Text(AppLang.t('Dipinjam', 'Lent'), style: const TextStyle(fontSize: 12)),
                         const SizedBox(height: 4),
                         Text(
-                          '${customer.containerBalance} unit',
+                          '${customer.gallonBalance} galon • ${customer.containerBalance} tabung',
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                       ],
@@ -627,7 +632,7 @@ Future<void> showCustomerDetailSheet(
                   tx.totalPrice != 0 ? formatRupiah(tx.totalPrice) : '—',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: tx.type == TransactionType.credit
+                    color: tx.unpaidAmount > 0
                         ? Colors.red.shade700
                         : tx.type == TransactionType.repayment
                             ? Colors.green.shade700

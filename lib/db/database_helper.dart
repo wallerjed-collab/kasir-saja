@@ -79,7 +79,7 @@ class DatabaseHelper {
 
   /// Bump this (and write an [DatabaseHelper._onUpgrade] branch) on every
   /// schema change (AGENTS.md §2.3).
-  static const int _databaseVersion = 2;
+  static const int _databaseVersion = 3;
 
   Database? _database;
 
@@ -135,6 +135,7 @@ class DatabaseHelper {
         address           TEXT,
         mode              TEXT    NOT NULL CHECK (mode IN ('galon', 'laundry', 'katering')),
         container_balance INTEGER NOT NULL DEFAULT 0,
+        gallon_balance    INTEGER NOT NULL DEFAULT 0,
         debt              INTEGER NOT NULL DEFAULT 0,
         note              TEXT,
         created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -211,6 +212,10 @@ class DatabaseHelper {
     int newVersion,
   ) async {
     if (oldVersion < 2) await db.execute(_changeLogTable);
+    if (oldVersion < 3) {
+      await db.execute('ALTER TABLE customers '
+          'ADD COLUMN gallon_balance INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   /// Closes the handle (mainly for tests).
@@ -364,13 +369,13 @@ class DatabaseHelper {
       if (tx.type == TransactionType.repayment ||
           tx.type == TransactionType.containerOut) {
         final rows = await txn.query('customers',
-            columns: ['debt', 'container_balance'],
+            columns: ['debt', tx.balanceColumn],
             where: 'id = ?',
             whereArgs: [customerId]);
         if (rows.isEmpty) throw BalanceException();
         final exceeds = tx.type == TransactionType.repayment
             ? tx.totalPrice > (rows.first['debt'] as int)
-            : tx.quantity.round() > (rows.first['container_balance'] as int);
+            : tx.quantity.round() > (rows.first[tx.balanceColumn] as int);
         if (exceeds) throw BalanceException();
       }
 
@@ -392,15 +397,16 @@ class DatabaseHelper {
             [tx.totalPrice, customerId],
           );
         case TransactionType.containerIn:
+          final column = tx.balanceColumn;
           await txn.rawUpdate(
-            "UPDATE customers SET container_balance = container_balance + ?, "
+            "UPDATE customers SET $column = $column + ?, debt = debt + ?, "
             "updated_at = datetime('now', 'localtime') WHERE id = ?",
-            [tx.quantity.round(), customerId],
+            [tx.quantity.round(), tx.unpaidAmount, customerId],
           );
         case TransactionType.containerOut:
+          final column = tx.balanceColumn;
           await txn.rawUpdate(
-            "UPDATE customers SET container_balance = "
-            "MAX(0, container_balance - ?), "
+            "UPDATE customers SET $column = MAX(0, $column - ?), "
             "updated_at = datetime('now', 'localtime') WHERE id = ?",
             [tx.quantity.round(), customerId],
           );
@@ -521,14 +527,20 @@ class DatabaseHelper {
       args.add(_formatDateTime(to));
     }
     final rows = await db.rawQuery(
-      'SELECT type, SUM(total_price) AS total FROM transactions '
-      'WHERE ${where.join(' AND ')} GROUP BY type',
+      'SELECT type, payment_method IS NULL AS unpaid, SUM(total_price) AS total '
+      'FROM transactions WHERE ${where.join(' AND ')} GROUP BY type, unpaid',
       args,
     );
-    return {
-      for (final r in rows)
-        TransactionType.fromValue(r['type'] as String): r['total'] as int,
-    };
+    final totals = <TransactionType, int>{};
+    for (final r in rows) {
+      var type = TransactionType.fromValue(r['type'] as String);
+      // Rental fees count as sales: unpaid ones as credit.
+      if (type == TransactionType.containerIn) {
+        type = r['unpaid'] == 1 ? TransactionType.credit : TransactionType.sale;
+      }
+      totals[type] = (totals[type] ?? 0) + (r['total'] as int);
+    }
+    return totals;
   }
 
   /// Edits ([updated] given) or cancels ([updated] null) a transaction and
@@ -537,11 +549,9 @@ class DatabaseHelper {
       {Transaction? updated, bool allowRefund = false}) async {
     int debt(Transaction? t) => t == null
         ? 0
-        : t.type == TransactionType.credit
-            ? t.totalPrice
-            : t.type == TransactionType.repayment
-                ? -t.totalPrice
-                : 0;
+        : t.type == TransactionType.repayment
+            ? -t.totalPrice
+            : t.unpaidAmount;
     int tubes(Transaction? t) => t == null
         ? 0
         : t.type == TransactionType.containerIn
@@ -553,12 +563,12 @@ class DatabaseHelper {
     final db = await database;
     await db.transaction((txn) async {
       final rows = await txn.query('customers',
-          columns: ['debt', 'container_balance'],
+          columns: ['debt', old.balanceColumn],
           where: 'id = ?',
           whereArgs: [old.customerId]);
       if (rows.isNotEmpty) {
         var newDebt = (rows.first['debt'] as int) - debt(old) + debt(updated);
-        var newTubes = (rows.first['container_balance'] as int) -
+        var newTubes = (rows.first[old.balanceColumn] as int) -
             tubes(old) +
             tubes(updated);
         final money = newDebt < 0 ? -newDebt : 0;
@@ -566,11 +576,27 @@ class DatabaseHelper {
         if (money > 0 || count > 0) {
           // Only undoing a credit sale or a container loan can be settled
           // by handing something back.
-          if ((money > 0 && old.type != TransactionType.credit) ||
+          if ((money > 0 &&
+                  old.type != TransactionType.credit &&
+                  old.type != TransactionType.containerIn) ||
               (count > 0 && old.type != TransactionType.containerIn)) {
             throw BalanceException();
           }
           if (!allowRefund) throw RefundRequired(money, count);
+          if (money > 0 && count > 0) {
+            await txn.insert(
+                'transactions',
+                Transaction(
+                  customerId: old.customerId,
+                  mode: old.mode,
+                  type: TransactionType.containerOut,
+                  itemName: AppLang.t('Koreksi pinjaman', 'Loan correction'),
+                  quantity: -count.toDouble(),
+                  unit: old.unit,
+                  unitPrice: 0,
+                  totalPrice: 0,
+                ).toMap());
+          }
           await txn.insert(
               'transactions',
               Transaction(
@@ -581,9 +607,9 @@ class DatabaseHelper {
                     : TransactionType.containerOut,
                 itemName: money > 0
                     ? AppLang.t('Pengembalian uang', 'Refund')
-                    : AppLang.t('Koreksi tabung', 'Container correction'),
+                    : AppLang.t('Koreksi pinjaman', 'Loan correction'),
                 quantity: money > 0 ? 1 : -count.toDouble(),
-                unit: money > 0 ? 'kali' : 'tabung',
+                unit: money > 0 ? 'kali' : old.unit,
                 unitPrice: -money,
                 totalPrice: -money,
                 paymentMethod: money > 0 ? PaymentMethod.cash : null,
@@ -592,7 +618,7 @@ class DatabaseHelper {
           newTubes += count;
         }
         await txn.update(
-            'customers', {'debt': newDebt, 'container_balance': newTubes},
+            'customers', {'debt': newDebt, old.balanceColumn: newTubes},
             where: 'id = ?', whereArgs: [old.customerId]);
       }
       String describe(Transaction t) =>
@@ -744,7 +770,7 @@ class DatabaseHelper {
     final db = await database;
     final rows = await db.query(
       'customers',
-      where: 'mode = ? AND container_balance > 0',
+      where: 'mode = ? AND (container_balance > 0 OR gallon_balance > 0)',
       whereArgs: [mode.name],
       orderBy: 'container_balance DESC',
     );
@@ -755,7 +781,7 @@ class DatabaseHelper {
   Future<int> getLentContainerCount(BusinessMode mode) async {
     final db = await database;
     final rows = await db.rawQuery(
-      'SELECT COALESCE(SUM(container_balance), 0) AS total '
+      'SELECT COALESCE(SUM(container_balance + gallon_balance), 0) AS total '
       'FROM customers WHERE mode = ?',
       [mode.name],
     );
@@ -770,7 +796,7 @@ class DatabaseHelper {
 
     final rows = await db.query(
       'transactions',
-      columns: ['type', 'total_price'],
+      columns: ['type', 'total_price', 'payment_method'],
       where: 'mode = ? AND created_at >= ? AND created_at < ?',
       whereArgs: [
         mode.name,
@@ -797,6 +823,11 @@ class DatabaseHelper {
         case TransactionType.repayment:
           collected += amount;
         case TransactionType.containerIn:
+          if (amount > 0) {
+            salesCount += 1;
+            salesTotal += amount;
+            if (row['payment_method'] == null) debtAdded += amount;
+          }
         case TransactionType.containerOut:
           break;
       }

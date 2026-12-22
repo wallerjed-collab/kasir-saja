@@ -34,6 +34,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   TransactionType _type = TransactionType.sale;
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   int? _customerId;
+  String _kind = 'galon';
+  bool _feeUnpaid = false;
+  final TextEditingController _feeController = TextEditingController();
 
   List<Customer> _customers = const [];
   List<Preset> _presets = const [];
@@ -49,6 +52,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _feeController.dispose();
     _qtyController.dispose();
     _priceController.dispose();
     _amountController.dispose();
@@ -66,16 +70,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       _customers = customers;
       _presets = presets;
     });
-  }
-
-  List<TransactionType> get _availableTypes {
-    if (widget.mode == BusinessMode.galon) {
-      return const [TransactionType.sale, TransactionType.credit, TransactionType.containerIn, TransactionType.containerOut];
-    }
-    return const [
-      TransactionType.sale,
-      TransactionType.credit,
-      ];
   }
 
   bool get _needsCustomer => _type != TransactionType.sale;
@@ -104,6 +98,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     setState(() => _qtyController.text = formatQuantity(next <= 0 ? 0 : next));
   }
 
+  String _autoName = '';
+
   void _changeType(TransactionType type) {
     setState(() {
       _type = type;
@@ -115,24 +111,20 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           _newCustomerNameController.text.trim().isEmpty) {
         _customerId = null;
       }
-      switch (type) {
-        case TransactionType.sale:
-        case TransactionType.credit:
-          // Clear the automatic name left over from a container entry.
-          if ([
-            'Pinjam tabung', 'Lend container', 'Tabung kembali', 'Container return'
-          ].contains(_nameController.text)) {
-            _nameController.clear();
-          }
-        case TransactionType.repayment:
-          _nameController.text = AppLang.t('Pelunasan utang', 'Debt repayment');
-        case TransactionType.containerIn:
-          _nameController.text = AppLang.t('Pinjam tabung', 'Lend container');
-        case TransactionType.containerOut:
-          _nameController.text = AppLang.t('Tabung kembali', 'Container return');
+      // Lend/return rows name themselves, so drop that name when selling.
+      if (type == TransactionType.sale || type == TransactionType.credit) {
+        if (_nameController.text == _autoName) _nameController.clear();
       }
     });
   }
+
+  /// Rental fee per unit; only charged when lending.
+  int get _fee => _type == TransactionType.containerIn
+      ? int.tryParse(_feeController.text) ?? 0
+      : 0;
+
+  Widget _choice(String label, bool selected, VoidCallback onTap) =>
+      ChoiceChip(label: Text(label), selected: selected, onSelected: (_) => onTap());
 
   Future<void> _save() async {
     if (_saving) return;
@@ -163,7 +155,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       return;
     }
 
-    final name = _nameController.text.trim();
+    final isLoanType = _type == TransactionType.containerIn ||
+        _type == TransactionType.containerOut;
+    if (isLoanType) {
+      _autoName = _type == TransactionType.containerIn
+          ? AppLang.t('Pinjam $_kind', 'Lend ${_kind == 'galon' ? 'gallon' : 'gas cylinder'}')
+          : AppLang.t('$_kind kembali', '${_kind == 'galon' ? 'gallon' : 'gas cylinder'} returned');
+    }
+    final name = isLoanType ? _autoName : _nameController.text.trim();
     if (name.isEmpty) {
       _showError(AppLang.t('Nama item wajib diisi.', 'Item name is required.'));
       return;
@@ -211,7 +210,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       case TransactionType.containerOut:
         final count = int.tryParse(_qtyController.text) ?? 0;
         if (count <= 0) {
-          _showError(AppLang.t('Jumlah tabung harus lebih dari 0.', 'Container count must be greater than 0.'));
+          _showError(AppLang.t('Jumlah pinjam/kembali harus bilangan bulat lebih dari 0.', 'Count must be a whole number above 0.'));
           return;
         }
         tx = Transaction(
@@ -220,9 +219,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           type: _type,
           itemName: name,
           quantity: count.toDouble(),
-          unit: 'tabung',
-          unitPrice: 0,
-          totalPrice: 0,
+          unit: _kind,
+          unitPrice: _fee,
+          totalPrice: count * _fee,
+          paymentMethod: _type == TransactionType.containerIn && !_feeUnpaid
+              ? _paymentMethod
+              : null,
         );
     }
 
@@ -294,17 +296,40 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             ],
           ),
           const SizedBox(height: 16),
+          if (widget.mode == BusinessMode.galon) ...[
+            Wrap(
+              spacing: 8,
+              children: [
+                _choice(AppLang.t('Jual', 'Sell'), isLineItem,
+                    () => _changeType(TransactionType.sale)),
+                _choice(AppLang.t('Pinjam', 'Lend'),
+                    _type == TransactionType.containerIn,
+                    () => _changeType(TransactionType.containerIn)),
+                _choice(AppLang.t('Kembali', 'Return'),
+                    _type == TransactionType.containerOut,
+                    () => _changeType(TransactionType.containerOut)),
+              ],
+            ),
+            const Divider(),
+          ],
           Wrap(
             spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final type in _availableTypes)
-                ChoiceChip(
-                  label: Text(type.label),
-                  selected: _type == type,
-                  onSelected: (_) => _changeType(type),
-                ),
-            ],
+            children: isLineItem
+                ? [
+                    _choice(AppLang.t('Lunas', 'Paid'),
+                        _type == TransactionType.sale,
+                        () => _changeType(TransactionType.sale)),
+                    _choice(AppLang.t('Kasbon', 'Credit'),
+                        _type == TransactionType.credit,
+                        () => _changeType(TransactionType.credit)),
+                  ]
+                : [
+                    _choice(AppLang.t('Galon', 'Gallon'), _kind == 'galon',
+                        () => setState(() => _kind = 'galon')),
+                    _choice(AppLang.t('Tabung', 'Gas cylinder'),
+                        _kind == 'tabung',
+                        () => setState(() => _kind = 'tabung')),
+                  ],
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<int?>(
@@ -368,14 +393,16 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 12),
-          TextField(
-            controller: _nameController,
-            decoration: InputDecoration(
-              labelText: AppLang.t('Nama Item', 'Item Name'),
-              border: const OutlineInputBorder(),
+          if (isLineItem) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _nameController,
+              decoration: InputDecoration(
+                labelText: AppLang.t('Nama Item', 'Item Name'),
+                border: const OutlineInputBorder(),
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 12),
           if (_type == TransactionType.repayment)
             TextField(
@@ -488,6 +515,38 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   ],
                 ),
               ),
+            ),
+          ],
+          if (_type == TransactionType.containerIn) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _feeController,
+              onChanged: (_) => setState(() {}),
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: AppLang.t('Biaya sewa per unit', 'Rental fee per unit'),
+                prefixText: 'Rp ',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                _choice(AppLang.t('Sewa lunas', 'Fee paid'), !_feeUnpaid,
+                    () => setState(() => _feeUnpaid = false)),
+                _choice(AppLang.t('Sewa kasbon', 'Fee on credit'), _feeUnpaid,
+                    () => setState(() => _feeUnpaid = true)),
+                if (!_feeUnpaid)
+                  for (final m in PaymentMethod.values)
+                    _choice(m.value, _paymentMethod == m,
+                        () => setState(() => _paymentMethod = m)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '${AppLang.t('Total sewa', 'Total fee')}: ${formatRupiah(_quantity.round() * _fee)}',
+              style: Theme.of(context).textTheme.titleLarge,
             ),
           ],
           const SizedBox(height: 20),

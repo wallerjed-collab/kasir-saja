@@ -537,7 +537,7 @@ class _HistoryTabState extends State<_HistoryTab>
                 tx.totalPrice != 0 ? formatRupiah(tx.totalPrice) : '—',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: tx.type == TransactionType.credit
+                      color: tx.unpaidAmount > 0
                           ? Colors.red.shade700
                           : null,
                     ),
@@ -670,7 +670,16 @@ class _CustomerBadges extends StatelessWidget {
         ),
       );
     }
-    if (customer.hasLentContainers) {
+    if (customer.gallonBalance > 0) {
+      badges.add(
+        _Badge(
+          text: '${customer.gallonBalance} galon',
+          color: theme.colorScheme.tertiaryContainer,
+          textColor: theme.colorScheme.onTertiaryContainer,
+        ),
+      );
+    }
+    if (customer.containerBalance > 0) {
       badges.add(
         _Badge(
           text: AppLang.t('${customer.containerBalance} tabung', '${customer.containerBalance} container(s)'),

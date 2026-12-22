@@ -12,7 +12,8 @@ class Customer {
   final BusinessMode mode;
 
   /// Galon/tabung currently lent out to this customer (galon/gas mode).
-  final int containerBalance;
+  final int containerBalance; // tabung
+  final int gallonBalance;
 
   /// Outstanding debt in whole IDR; grows on `piutang`, shrinks on `pelunasan`.
   final int debt;
@@ -31,6 +32,7 @@ class Customer {
     this.address,
     required this.mode,
     this.containerBalance = 0,
+    this.gallonBalance = 0,
     this.debt = 0,
     this.note,
     this.createdAt = '',
@@ -46,6 +48,7 @@ class Customer {
       mode: BusinessMode.fromValue(map['mode'] as String),
       containerBalance: (map['container_balance'] as int?) ?? 0,
       debt: (map['debt'] as int?) ?? 0,
+      gallonBalance: (map['gallon_balance'] as int?) ?? 0,
       note: map['note'] as String?,
       createdAt: (map['created_at'] as String?) ?? '',
       updatedAt: (map['updated_at'] as String?) ?? '',
@@ -61,6 +64,7 @@ class Customer {
       'address': address,
       'mode': mode.name,
       'container_balance': containerBalance,
+      'gallon_balance': gallonBalance,
       'debt': debt,
       'note': note,
     };
@@ -86,6 +90,7 @@ class Customer {
       address: address ?? this.address,
       mode: mode ?? this.mode,
       containerBalance: containerBalance ?? this.containerBalance,
+      gallonBalance: gallonBalance,
       debt: debt ?? this.debt,
       note: note ?? this.note,
       createdAt: createdAt,
@@ -97,7 +102,7 @@ class Customer {
   bool get hasDebt => debt > 0;
 
   /// True when this customer still holds lent containers.
-  bool get hasLentContainers => containerBalance > 0;
+  bool get hasLentContainers => containerBalance + gallonBalance > 0;
 
   @override
   String toString() =>
