@@ -1,0 +1,52 @@
+﻿name: Build Flutter APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Generate Android Runner
+        run: flutter create . --platforms=android
+
+      - name: Add WhatsApp URL Queries to AndroidManifest
+        run: |
+          python3 -c '
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, "r") as f:
+              content = f.read()
+          queries = """    <queries>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW" />
+                      <data android:scheme="https" />
+                  </intent>
+              </queries>
+          </manifest>"""
+          if "<queries>" not in content:
+              content = content.replace("</manifest>", queries)
+              with open(path, "w") as f:
+                  f.write(content)
+          '
+
+      - name: Get Packages & Analyze
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+
+      - name: Build Debug APK
+        run: flutter build apk --debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kasir-mikro-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk

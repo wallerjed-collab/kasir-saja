@@ -1,0 +1,146 @@
+import 'business_mode.dart';
+
+/// Kinds of transactions stored in `transactions.type`.
+///
+/// Constant names are English (AGENTS.md §2.6); [value] is the raw
+/// Indonesian string stored in the database (SPEC.md §3.3).
+enum TransactionType {
+  sale('penjualan'),
+  credit('piutang'),
+  repayment('pelunasan'),
+  containerIn('setor_tabung'),
+  containerOut('retur_tabung');
+
+  const TransactionType(this.value);
+
+  /// Raw value stored in the database.
+  final String value;
+
+  /// Indonesian label shown in the UI.
+  String get label {
+    switch (this) {
+      case TransactionType.sale:
+        return 'Penjualan Tunai';
+      case TransactionType.credit:
+        return 'Penjualan Bon (Piutang)';
+      case TransactionType.repayment:
+        return 'Pelunasan Utang';
+      case TransactionType.containerIn:
+        return 'Setor Tabung';
+      case TransactionType.containerOut:
+        return 'Retur Tabung';
+    }
+  }
+
+  /// Parses the raw database value; throws [ArgumentError] if unknown.
+  static TransactionType fromValue(String value) {
+    return TransactionType.values.firstWhere(
+      (type) => type.value == value,
+      orElse: () => throw ArgumentError('Unknown transaction type: $value'),
+    );
+  }
+}
+
+/// Payment methods stored in `transactions.payment_method`.
+enum PaymentMethod {
+  cash('tunai'),
+  qris('qris'),
+  transfer('transfer');
+
+  const PaymentMethod(this.value);
+
+  /// Raw value stored in the database.
+  final String value;
+
+  /// Parses a nullable raw database value; returns `null` for SQL NULL.
+  static PaymentMethod? fromValue(String? value) {
+    if (value == null) return null;
+    return PaymentMethod.values.firstWhere(
+      (method) => method.value == value,
+      orElse: () => throw ArgumentError('Unknown payment method: $value'),
+    );
+  }
+}
+
+/// One sales/ledger row; mirrors the `transactions` table (SPEC.md §3.3).
+///
+/// Money fields ([unitPrice], [totalPrice]) are whole-IDR integers.
+/// [quantity] is a double so laundry can record 0.5 kg.
+class Transaction {
+  final int? id;
+
+  /// Owning customer; `null` for cash sales to walk-in buyers.
+  final int? customerId;
+
+  final BusinessMode mode;
+  final TransactionType type;
+  final String itemName;
+  final double quantity;
+  final String unit;
+  final int unitPrice;
+  final int totalPrice;
+  final PaymentMethod? paymentMethod;
+  final String? note;
+  final String createdAt;
+
+  const Transaction({
+    this.id,
+    this.customerId,
+    required this.mode,
+    required this.type,
+    required this.itemName,
+    required this.quantity,
+    required this.unit,
+    required this.unitPrice,
+    required this.totalPrice,
+    this.paymentMethod,
+    this.note,
+    this.createdAt = '',
+  });
+
+  factory Transaction.fromMap(Map<String, dynamic> map) {
+    return Transaction(
+      id: map['id'] as int?,
+      customerId: map['customer_id'] as int?,
+      mode: BusinessMode.fromValue(map['mode'] as String),
+      type: TransactionType.fromValue(map['type'] as String),
+      itemName: map['item_name'] as String,
+      quantity: (map['quantity'] as num?)?.toDouble() ?? 1,
+      unit: map['unit'] as String,
+      unitPrice: map['unit_price'] as int,
+      totalPrice: map['total_price'] as int,
+      paymentMethod: PaymentMethod.fromValue(map['payment_method'] as String?),
+      note: map['note'] as String?,
+      createdAt: (map['created_at'] as String?) ?? '',
+    );
+  }
+
+  /// Serializes for INSERT/UPDATE. `id`/`created_at` are omitted while empty
+  /// so database defaults apply.
+  Map<String, dynamic> toMap() {
+    final map = <String, dynamic>{
+      'customer_id': customerId,
+      'mode': mode.name,
+      'type': type.value,
+      'item_name': itemName,
+      'quantity': quantity,
+      'unit': unit,
+      'unit_price': unitPrice,
+      'total_price': totalPrice,
+      'payment_method': paymentMethod?.value,
+      'note': note,
+    };
+    if (id != null) map['id'] = id;
+    if (createdAt.isNotEmpty) map['created_at'] = createdAt;
+    return map;
+  }
+
+  /// True when this row changes a customer's debt or container balance.
+  bool get affectsCustomerBalance =>
+      type != TransactionType.sale && customerId != null;
+
+  @override
+  String toString() =>
+      'Transaction(id: $id, type: ${type.value}, '
+      'item: $itemName x$quantity $unit, total: $totalPrice)';
+}

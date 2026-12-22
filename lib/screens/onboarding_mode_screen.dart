@@ -1,0 +1,135 @@
+import 'package:flutter/material.dart';
+
+import '../models/business_mode.dart';
+
+/// First screen of the session: pick the business mode (SPEC.md "Mode
+/// Usaha"). The choice is session-only and handed back via [onModeSelected];
+/// the root widget then swaps in [HomeScreen].
+class OnboardingModeScreen extends StatelessWidget {
+  const OnboardingModeScreen({super.key, required this.onModeSelected});
+
+  final ValueChanged<BusinessMode> onModeSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 32),
+                  Text(
+                    'Kasir Mikro',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Pilih mode usaha Anda',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  for (final mode in BusinessMode.values)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: _ModeCard(
+                        mode: mode,
+                        onTap: () => onModeSelected(mode),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One big tappable card per business mode.
+class _ModeCard extends StatelessWidget {
+  const _ModeCard({required this.mode, required this.onTap});
+
+  final BusinessMode mode;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (icon, description) = switch (mode) {
+      BusinessMode.galon => (
+          Icons.local_drink_outlined,
+          'Jual air galon & gas, catat setor/retur tabung',
+        ),
+      BusinessMode.laundry => (
+          Icons.local_laundry_service_outlined,
+          'Catat jasa laundry per kilogram',
+        ),
+      BusinessMode.katering => (
+          Icons.rice_bowl_outlined,
+          'Catat penjualan katering harian per porsi',
+        ),
+    };
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: theme.colorScheme.primaryContainer,
+                child: Icon(
+                  icon,
+                  size: 28,
+                  color: theme.colorScheme.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      mode.label,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
