@@ -69,13 +69,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   List<TransactionType> get _availableTypes {
     if (widget.mode == BusinessMode.galon) {
-      return TransactionType.values;
+      return const [TransactionType.sale, TransactionType.credit, TransactionType.containerIn, TransactionType.containerOut];
     }
     return const [
       TransactionType.sale,
       TransactionType.credit,
-      TransactionType.repayment,
-    ];
+      ];
   }
 
   bool get _needsCustomer => _type != TransactionType.sale;

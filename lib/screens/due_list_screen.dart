@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'detail_sheets.dart';
+import 'package:flutter/material.dart';
 
 import '../db/database_helper.dart';
 import '../models/business_mode.dart';
@@ -226,6 +227,9 @@ class _DueListScreenState extends State<DueListScreen> {
 
                       return Card(
                         margin: const EdgeInsets.only(bottom: 12),
+                        child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => showCustomerDetailSheet(context, customer: c, mode: widget.mode, onUpdated: () { _loadDueCustomers(); widget.onDataChanged?.call(); }),
                         child: Padding(
                           padding: const EdgeInsets.all(14),
                           child: Column(
@@ -256,6 +260,7 @@ class _DueListScreenState extends State<DueListScreen> {
                                     ),
                                 ],
                               ),
+                              Padding(padding: const EdgeInsets.only(top: 4), child: Text((c.phone ?? '').isNotEmpty ? 'WA: ${c.phone}' : AppLang.t('WA: belum diisi', 'WA: not set'), style: TextStyle(fontSize: 13, color: Colors.teal.shade800, fontWeight: FontWeight.w500))),
                               if ((c.address ?? '').isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
@@ -346,6 +351,7 @@ class _DueListScreenState extends State<DueListScreen> {
                               ),
                             ],
                           ),
+                        ),
                         ),
                       );
                     },

@@ -1,4 +1,5 @@
-﻿import '../utils/app_lang.dart';
+﻿import 'detail_sheets.dart';
+import '../utils/app_lang.dart';
 import 'package:flutter/material.dart';
 
 import '../db/database_helper.dart';
@@ -88,7 +89,7 @@ class _HomeScreenState extends State<HomeScreen>
         children: [
           _SummaryTab(mode: widget.mode, token: _reloadToken),
           _HistoryTab(mode: widget.mode, token: _reloadToken),
-          _CustomersTab(mode: widget.mode, token: _reloadToken),
+          _CustomersTab(mode: widget.mode, token: _reloadToken, onChanged: () => setState(() => _reloadToken += 1)),
           KeyedSubtree(
             key: ValueKey('due_${widget.mode.name}_$_reloadToken'),
             child: DueListScreen(mode: widget.mode, onDataChanged: () => setState(() => _reloadToken += 1)),
@@ -343,6 +344,7 @@ class _HistoryTabState extends State<_HistoryTab> {
             final date = parseStoredDateTime(tx.createdAt);
             final datePart = date == null ? '' : ' • ${formatDateTime(date)}';
             return ListTile(
+              onTap: () async { final custs = await DatabaseHelper.instance.getCustomers(mode: widget.mode); final matched = custs.where((c) => c.id == tx.customerId).firstOrNull; if (context.mounted) { showTransactionDetailSheet(context, tx: tx, customer: matched); } },
               leading: CircleAvatar(
                 child: Icon(_iconFor(tx.type), size: 20),
               ),
@@ -381,10 +383,11 @@ IconData _iconFor(TransactionType type) {
 }
 
 class _CustomersTab extends StatefulWidget {
-  const _CustomersTab({required this.mode, required this.token});
+  const _CustomersTab({required this.mode, required this.token, required this.onChanged});
 
   final BusinessMode mode;
   final int token;
+  final VoidCallback onChanged;
 
   @override
   State<_CustomersTab> createState() => _CustomersTabState();
@@ -447,6 +450,7 @@ class _CustomersTabState extends State<_CustomersTab> {
               subtitle: subtitleParts.isEmpty
                   ? null
                   : Text(subtitleParts.join(' • ')),
+              onTap: () => showCustomerDetailSheet(context, customer: customer, mode: widget.mode, onUpdated: widget.onChanged),
               trailing: _CustomerBadges(customer: customer),
             );
           },
