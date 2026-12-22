@@ -1,4 +1,4 @@
-﻿name: Build Flutter APK
+﻿name: Build Flutter Release APK
 
 on:
   push:
@@ -44,11 +44,11 @@ jobs:
           flutter pub get
           flutter analyze --no-fatal-infos
 
-      - name: Build Debug APK
-        run: flutter build apk --debug
+      - name: Build Release APK
+        run: flutter build apk --release
 
-      - name: Upload APK
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: kasir-mikro-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: kasir-mikro-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
