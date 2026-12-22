@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../db/database_helper.dart';
 import '../models/business_mode.dart';
@@ -13,6 +13,7 @@ Future<void> showTransactionDetailSheet(
   BuildContext context, {
   required Transaction tx,
   Customer? customer,
+  VoidCallback? onChanged,
 }) async {
   final date = parseStoredDateTime(tx.createdAt);
   final dateText = date == null ? '-' : formatDateTime(date);
@@ -23,7 +24,8 @@ Future<void> showTransactionDetailSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (ctx) => Padding(
+    builder: (ctx) => SafeArea(
+      child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -43,9 +45,11 @@ Future<void> showTransactionDetailSheet(
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                AppLang.t('Detail Transaksi', 'Transaction Detail'),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              Expanded(
+                child: Text(
+                  AppLang.t('Detail Transaksi', 'Transaction Detail'),
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
               ),
               Chip(
                 label: Text(tx.type.label),
@@ -75,7 +79,37 @@ Future<void> showTransactionDetailSheet(
           _detailRow(AppLang.t('Waktu', 'Time'), dateText),
           if ((tx.note ?? '').isNotEmpty)
             _detailRow(AppLang.t('Catatan', 'Note'), tx.note!),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              // Automatic correction rows can only be voided.
+              if (tx.totalPrice >= 0 && tx.quantity >= 0) ...[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.edit_outlined),
+                    label: Text(AppLang.t('Edit', 'Edit')),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _editTransaction(context, tx, onChanged);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(AppLang.t('Batalkan', 'Void')),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _voidTransaction(context, tx, onChanged);
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           if ((customer?.phone ?? '').isNotEmpty)
             SizedBox(
               width: double.infinity,
@@ -92,15 +126,229 @@ Future<void> showTransactionDetailSheet(
                     customerName: customer!.name,
                     serviceType: tx.mode.name,
                     itemsSummary:
-                        '${formatQuantity(tx.quantity)} ${tx.unit} ${tx.itemName} (${formatRupiah(tx.totalPrice)})',
-                    unpaidAmount: tx.type == TransactionType.credit ? tx.totalPrice : 0,
+                        '${formatQuantity(tx.quantity)} ${tx.unit} ${tx.itemName}'
+                        '${tx.totalPrice > 0 ? ' (${formatRupiah(tx.totalPrice)})' : ''}',
+                    unpaidAmount: customer.debt,
                   );
-                  await WaHelper.sendWhatsApp(phone: customer.phone!, message: msg);
+                  final sent = await WaHelper.sendWhatsApp(phone: customer.phone!, message: msg);
+                  if (!sent && ctx.mounted) {
+                    await showDialog<void>(
+                      context: ctx,
+                      builder: (_) => AlertDialog(
+                        content: Text(AppLang.t('WhatsApp tidak dapat dibuka.', 'Could not open WhatsApp.')),
+                      ),
+                    );
+                  }
                 },
               ),
             ),
         ],
       ),
+      ),
+    ),
+  );
+}
+
+Future<void> _revise(BuildContext context, Transaction old,
+    Transaction? updated, VoidCallback? onChanged,
+    {bool allowRefund = false}) async {
+  try {
+    await DatabaseHelper.instance.reviseTransaction(old,
+        updated: updated, allowRefund: allowRefund);
+    onChanged?.call();
+  } on RefundRequired catch (e) {
+    if (!context.mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(e.money > 0
+            ? AppLang.t(
+                'Sebagian sudah dibayar. Kembalikan ${formatRupiah(e.money)} kepada pelanggan, lalu lanjutkan.',
+                'Part was already paid. Hand ${formatRupiah(e.money)} back to the customer, then continue.')
+            : AppLang.t(
+                '${e.containers} tabung sudah tercatat kembali. Catat koreksi dan lanjutkan?',
+                '${e.containers} container(s) already returned. Record a correction and continue?')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(AppLang.t('Batal', 'Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(AppLang.t('Lanjutkan', 'Continue')),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) {
+      await _revise(context, old, updated, onChanged, allowRefund: true);
+    }
+  } on BalanceException catch (e) {
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(content: Text('$e')),
+    );
+  }
+}
+
+Future<void> _voidTransaction(
+    BuildContext context, Transaction tx, VoidCallback? onChanged) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      content: Text(AppLang.t(
+          'Batalkan "${tx.itemName}" (${formatRupiah(tx.totalPrice)})? Saldo pelanggan ikut dikoreksi.',
+          'Void "${tx.itemName}" (${formatRupiah(tx.totalPrice)})? The customer balance is corrected.')),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(AppLang.t('Tidak', 'No')),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(AppLang.t('Ya, Batalkan', 'Yes, Void')),
+        ),
+      ],
+    ),
+  );
+  if (ok == true && context.mounted) {
+    await _revise(context, tx, null, onChanged);
+  }
+}
+
+Future<void> _editTransaction(
+    BuildContext context, Transaction tx, VoidCallback? onChanged) async {
+  final isSale = tx.type == TransactionType.sale ||
+      tx.type == TransactionType.credit;
+  final isPayment = tx.type == TransactionType.repayment;
+  final name = TextEditingController(text: tx.itemName);
+  final qty = TextEditingController(text: formatQuantity(tx.quantity));
+  final price = TextEditingController(text: '${tx.unitPrice}');
+  // null means "Kasbon" (credit).
+  var method = tx.type == TransactionType.credit
+      ? null
+      : tx.paymentMethod ?? PaymentMethod.cash;
+
+  final updated = await showDialog<Transaction>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      scrollable: true,
+      title: Text(AppLang.t('Edit Transaksi', 'Edit Transaction')),
+      content: Column(
+        children: [
+          if (isSale)
+            TextField(
+              controller: name,
+              decoration: InputDecoration(
+                  labelText: AppLang.t('Nama Item', 'Item Name')),
+            ),
+          if (!isPayment) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: qty,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration:
+                  InputDecoration(labelText: AppLang.t('Jumlah', 'Quantity')),
+            ),
+          ],
+          if (isSale || isPayment) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: price,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                  labelText: isPayment
+                      ? AppLang.t('Nominal', 'Amount')
+                      : AppLang.t('Harga Satuan', 'Unit Price')),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<PaymentMethod?>(
+              value: method,
+              decoration: InputDecoration(
+                  labelText: AppLang.t('Pembayaran', 'Payment')),
+              items: [
+                if (isSale && tx.customerId != null)
+                  DropdownMenuItem(
+                      value: null,
+                      child: Text(AppLang.t('Kasbon', 'Credit'))),
+                for (final m in PaymentMethod.values)
+                  DropdownMenuItem(value: m, child: Text(m.value)),
+              ],
+              onChanged: (v) => method = v,
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(AppLang.t('Batal', 'Cancel')),
+        ),
+        TextButton(
+          onPressed: () {
+            final q = isPayment
+                ? 1.0
+                : double.tryParse(qty.text.replaceAll(',', '.')) ?? 0;
+            final p = isSale || isPayment ? int.tryParse(price.text) ?? 0 : 0;
+            final n = name.text.trim();
+            // Invalid input keeps the dialog open.
+            if (n.isEmpty || q <= 0) return;
+            if ((isSale || isPayment) && p <= 0) return;
+            if (!isSale && !isPayment && q != q.roundToDouble()) return;
+            Navigator.pop(
+              ctx,
+              Transaction(
+                id: tx.id,
+                customerId: tx.customerId,
+                mode: tx.mode,
+                type: !isSale
+                    ? tx.type
+                    : method == null
+                        ? TransactionType.credit
+                        : TransactionType.sale,
+                itemName: n,
+                quantity: q,
+                unit: tx.unit,
+                unitPrice: p,
+                totalPrice: (q * p).round(),
+                paymentMethod: isSale || isPayment ? method : null,
+                note: tx.note,
+                createdAt: tx.createdAt,
+              ),
+            );
+          },
+          child: Text(AppLang.t('Simpan', 'Save')),
+        ),
+      ],
+    ),
+  );
+  if (updated != null && context.mounted) {
+    await _revise(context, tx, updated, onChanged);
+  }
+}
+
+Future<void> showChangeLogSheet(BuildContext context, BusinessMode mode) async {
+  final rows = await DatabaseHelper.instance.getChangeLog(mode);
+  if (!context.mounted) return;
+  await showModalBottomSheet<void>(
+    context: context,
+    builder: (_) => ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(AppLang.t('Riwayat Ubah & Batal', 'Edit & Void History'),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        if (rows.isEmpty)
+          Text(AppLang.t('Belum ada catatan.', 'No records yet.')),
+        for (final r in rows)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+                '${r['action'] == 'void' ? AppLang.t('Dibatalkan', 'Voided') : AppLang.t('Diubah', 'Edited')} • ${r['created_at']}'),
+            subtitle: Text('${r['detail']}'),
+          ),
+      ],
     ),
   );
 }
@@ -153,17 +401,23 @@ Future<void> _showEditCustomerDialog(
         FilledButton(
           onPressed: () async {
             final newName = nameCtrl.text.trim();
-            if (newName.isEmpty || customer.id == null) return;
-            final db = await DatabaseHelper.instance.database;
-            await db.update(
-              'customers',
-              {
-                'name': newName,
-                'phone': phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim(),
-                'address': addrCtrl.text.trim().isEmpty ? null : addrCtrl.text.trim(),
-              },
-              where: 'id = ?',
-              whereArgs: [customer.id],
+            if (customer.id == null) return;
+            if (newName.isEmpty) {
+              await showDialog<void>(
+                context: ctx,
+                builder: (_) => AlertDialog(
+                  content: Text(AppLang.t('Nama pelanggan wajib diisi.', 'Customer name is required.')),
+                ),
+              );
+              return;
+            }
+            final phone = phoneCtrl.text.trim();
+            final address = addrCtrl.text.trim();
+            await DatabaseHelper.instance.updateCustomerContact(
+              customer.id!,
+              name: newName,
+              phone: phone.isEmpty ? null : phone,
+              address: address.isEmpty ? null : address,
             );
             if (ctx.mounted) Navigator.pop(ctx, true);
           },
@@ -189,8 +443,10 @@ Future<void> _confirmDeleteCustomer(
       title: Text(AppLang.t('Hapus Pelanggan?', 'Delete Customer?')),
       content: Text(
         AppLang.t(
-          'Yakin ingin menghapus "${customer.name}" beserta riwayat transaksinya?',
-          'Are you sure you want to delete "${customer.name}" and their transaction history?',
+          'Hapus "${customer.name}"? Riwayat penjualan tetap tersimpan.'
+          '${customer.debt > 0 || customer.containerBalance > 0 ? '\n\nPERHATIAN: sisa utang ${formatRupiah(customer.debt)} dan ${customer.containerBalance} tabung dipinjam akan hilang dari daftar tagihan.' : ''}',
+          'Delete "${customer.name}"? Sales history is kept.'
+          '${customer.debt > 0 || customer.containerBalance > 0 ? '\n\nWARNING: unpaid ${formatRupiah(customer.debt)} and ${customer.containerBalance} lent container(s) will leave the collection list.' : ''}',
         ),
       ),
       actions: [
@@ -208,11 +464,7 @@ Future<void> _confirmDeleteCustomer(
   );
 
   if (confirm == true && customer.id != null) {
-    final db = await DatabaseHelper.instance.database;
-    await db.transaction((txn) async {
-      await txn.delete('transactions', where: 'customer_id = ?', whereArgs: [customer.id]);
-      await txn.delete('customers', where: 'id = ?', whereArgs: [customer.id]);
-    });
+    await DatabaseHelper.instance.deleteCustomer(customer.id!);
     onUpdated?.call();
   }
 }
@@ -223,8 +475,8 @@ Future<void> showCustomerDetailSheet(
   required BusinessMode mode,
   VoidCallback? onUpdated,
 }) async {
-  final allTx = await DatabaseHelper.instance.getTransactions(mode: mode, limit: 1000000);
-  final customerTx = allTx.where((t) => t.customerId == customer.id).toList();
+  final customerTx = await DatabaseHelper.instance
+      .getTransactions(mode: mode, customerId: customer.id, limit: 1000000);
 
   if (!context.mounted) return;
   await showModalBottomSheet<void>(
@@ -372,7 +624,7 @@ Future<void> showCustomerDetailSheet(
                 title: Text(tx.itemName),
                 subtitle: Text('${tx.type.label} • ${formatQuantity(tx.quantity)} ${tx.unit}'),
                 trailing: Text(
-                  formatRupiah(tx.totalPrice),
+                  tx.totalPrice != 0 ? formatRupiah(tx.totalPrice) : '—',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: tx.type == TransactionType.credit

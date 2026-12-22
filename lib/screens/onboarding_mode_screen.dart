@@ -1,6 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 import '../models/business_mode.dart';
+import '../utils/app_lang.dart';
 
 /// First screen of the session: pick the business mode (SPEC.md "Mode
 /// Usaha"). The choice is session-only and handed back via [onModeSelected];
@@ -18,12 +19,19 @@ class OnboardingModeScreen extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 32),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: AppLang.toggle,
+                      icon: const Icon(Icons.language),
+                      label: Text(AppLang.isEn ? 'Bahasa Indonesia' : 'English'),
+                    ),
+                  ),
                   Text(
                     'Kasir saja',
                     textAlign: TextAlign.center,
@@ -33,7 +41,7 @@ class OnboardingModeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Pilih mode usaha Anda',
+                    AppLang.t('Pilih mode usaha Anda', 'Choose your business type'),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
@@ -71,15 +79,15 @@ class _ModeCard extends StatelessWidget {
     final (icon, description) = switch (mode) {
       BusinessMode.galon => (
           Icons.local_drink_outlined,
-          'Jual air galon & gas, catat setor/retur tabung',
+          AppLang.t('Jual air galon & gas, catat pinjam/kembali tabung', 'Sell water & gas, track lent/returned containers'),
         ),
       BusinessMode.laundry => (
           Icons.local_laundry_service_outlined,
-          'Catat jasa laundry per kilogram',
+          AppLang.t('Catat jasa laundry per kilogram', 'Record laundry services per kilogram'),
         ),
       BusinessMode.katering => (
           Icons.rice_bowl_outlined,
-          'Catat penjualan katering harian per porsi',
+          AppLang.t('Catat penjualan katering harian per porsi', 'Record daily catering sales per portion'),
         ),
     };
 

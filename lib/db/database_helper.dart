@@ -1,4 +1,4 @@
-﻿import 'package:path/path.dart' as p;
+import 'package:path/path.dart' as p;
 // sqflite also exports a `Transaction` class that collides with the model of
 // the same name. It is hidden here; the `db.transaction` callback parameter
 // type is inferred, so nothing is lost.
@@ -8,6 +8,23 @@ import '../models/business_mode.dart';
 import '../models/customer.dart';
 import '../models/preset.dart';
 import '../models/transaction.dart';
+import '../utils/app_lang.dart';
+
+/// Thrown when a repayment or container return exceeds the current balance.
+class BalanceException implements Exception {
+  @override
+  String toString() => AppLang.t(
+        'Jumlah melebihi saldo pelanggan saat ini.',
+        'Amount exceeds the current customer balance.',
+      );
+}
+
+/// A change would leave a balance negative; the difference must be handed back.
+class RefundRequired implements Exception {
+  RefundRequired(this.money, this.containers);
+  final int money;
+  final int containers;
+}
 
 /// Aggregated figures for one day in one mode (home screen summary).
 ///
@@ -62,7 +79,7 @@ class DatabaseHelper {
 
   /// Bump this (and write an [DatabaseHelper._onUpgrade] branch) on every
   /// schema change (AGENTS.md §2.3).
-  static const int _databaseVersion = 1;
+  static const int _databaseVersion = 2;
 
   Database? _database;
 
@@ -88,6 +105,23 @@ class DatabaseHelper {
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
+  }
+
+  static const String _changeLogTable = '''
+    CREATE TABLE change_log (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      mode       TEXT NOT NULL,
+      action     TEXT NOT NULL,
+      detail     TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    )
+  ''';
+
+  /// Edit and void history, newest first.
+  Future<List<Map<String, Object?>>> getChangeLog(BusinessMode mode) async {
+    final db = await database;
+    return db.query('change_log',
+        where: 'mode = ?', whereArgs: [mode.name], orderBy: 'id DESC');
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -160,6 +194,8 @@ class DatabaseHelper {
         ('katering', 'Nasi Box Harian',     'Nasi Box',             'porsi', 12000, 10, 2)
     ''');
 
+    batch.execute(_changeLogTable);
+
     await batch.commit(noResult: true);
   }
 
@@ -174,7 +210,7 @@ class DatabaseHelper {
     int oldVersion,
     int newVersion,
   ) async {
-    // Intentionally empty for version 1.
+    if (oldVersion < 2) await db.execute(_changeLogTable);
   }
 
   /// Closes the handle (mainly for tests).
@@ -266,11 +302,35 @@ class DatabaseHelper {
     );
   }
 
-  /// Deletes a customer. Past transactions survive: the foreign key is
-  /// `ON DELETE SET NULL`, so their history rows keep `customer_id = NULL`.
-  Future<int> deleteCustomer(int id) async {
+  /// Updates contact fields only, so balances are never overwritten by a
+  /// stale in-memory object.
+  Future<void> updateCustomerContact(
+    int id, {
+    required String name,
+    String? phone,
+    String? address,
+  }) async {
     final db = await database;
-    return db.delete('customers', where: 'id = ?', whereArgs: [id]);
+    await db.rawUpdate(
+      "UPDATE customers SET name = ?, phone = ?, address = ?, "
+      "updated_at = datetime('now', 'localtime') WHERE id = ?",
+      [name, phone, address, id],
+    );
+  }
+
+  /// Deletes a customer. Past transactions survive (`ON DELETE SET NULL`) so
+  /// sales totals stay correct; the customer name is kept in the note.
+  Future<void> deleteCustomer(int id) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.rawUpdate(
+        "UPDATE transactions SET note = "
+        "CASE WHEN note IS NULL OR note = '' THEN '' ELSE note || ' | ' END "
+        "|| (SELECT name FROM customers WHERE id = ?) WHERE customer_id = ?",
+        [id, id],
+      );
+      await txn.delete('customers', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -286,20 +346,37 @@ class DatabaseHelper {
   ///
   /// Non-sale types require [Transaction.customerId]; otherwise an
   /// [ArgumentError] is thrown and nothing is written.
-  Future<int> insertTransaction(Transaction tx) async {
+  Future<int> insertTransaction(Transaction tx, {Customer? newCustomer}) async {
     final db = await database;
     return db.transaction((txn) async {
-      final id = await txn.insert('transactions', tx.toMap());
+      // A new customer is created in the same SQLite transaction, so a failed
+      // save never leaves an orphan customer behind.
+      final customerId = newCustomer != null
+          ? await txn.insert('customers', newCustomer.toMap())
+          : tx.customerId;
 
-      final customerId = tx.customerId;
-      if (customerId == null) {
-        if (tx.type != TransactionType.sale) {
-          throw ArgumentError(
-            'Transaction type "${tx.type.value}" requires a customer',
-          );
-        }
-        return id;
+      if (customerId == null && tx.type != TransactionType.sale) {
+        throw ArgumentError(
+          'Transaction type "${tx.type.value}" requires a customer',
+        );
       }
+
+      if (tx.type == TransactionType.repayment ||
+          tx.type == TransactionType.containerOut) {
+        final rows = await txn.query('customers',
+            columns: ['debt', 'container_balance'],
+            where: 'id = ?',
+            whereArgs: [customerId]);
+        if (rows.isEmpty) throw BalanceException();
+        final exceeds = tx.type == TransactionType.repayment
+            ? tx.totalPrice > (rows.first['debt'] as int)
+            : tx.quantity.round() > (rows.first['container_balance'] as int);
+        if (exceeds) throw BalanceException();
+      }
+
+      final id = await txn.insert(
+          'transactions', tx.toMap()..['customer_id'] = customerId);
+      if (customerId == null) return id;
 
       switch (tx.type) {
         case TransactionType.credit:
@@ -423,6 +500,117 @@ class DatabaseHelper {
         id,
       ],
     );
+  }
+
+  /// Sum of total_price per type, computed by SQLite so it stays correct
+  /// while the history list is only partly loaded.
+  Future<Map<TransactionType, int>> getPeriodTotals(
+    BusinessMode mode, {
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final db = await database;
+    final where = ['mode = ?'];
+    final args = <Object?>[mode.name];
+    if (from != null) {
+      where.add('created_at >= ?');
+      args.add(_formatDateTime(from));
+    }
+    if (to != null) {
+      where.add('created_at <= ?');
+      args.add(_formatDateTime(to));
+    }
+    final rows = await db.rawQuery(
+      'SELECT type, SUM(total_price) AS total FROM transactions '
+      'WHERE ${where.join(' AND ')} GROUP BY type',
+      args,
+    );
+    return {
+      for (final r in rows)
+        TransactionType.fromValue(r['type'] as String): r['total'] as int,
+    };
+  }
+
+  /// Edits ([updated] given) or cancels ([updated] null) a transaction and
+  /// corrects the customer's balances. The type must stay the same.
+  Future<void> reviseTransaction(Transaction old,
+      {Transaction? updated, bool allowRefund = false}) async {
+    int debt(Transaction? t) => t == null
+        ? 0
+        : t.type == TransactionType.credit
+            ? t.totalPrice
+            : t.type == TransactionType.repayment
+                ? -t.totalPrice
+                : 0;
+    int tubes(Transaction? t) => t == null
+        ? 0
+        : t.type == TransactionType.containerIn
+            ? t.quantity.round()
+            : t.type == TransactionType.containerOut
+                ? -t.quantity.round()
+                : 0;
+
+    final db = await database;
+    await db.transaction((txn) async {
+      final rows = await txn.query('customers',
+          columns: ['debt', 'container_balance'],
+          where: 'id = ?',
+          whereArgs: [old.customerId]);
+      if (rows.isNotEmpty) {
+        var newDebt = (rows.first['debt'] as int) - debt(old) + debt(updated);
+        var newTubes = (rows.first['container_balance'] as int) -
+            tubes(old) +
+            tubes(updated);
+        final money = newDebt < 0 ? -newDebt : 0;
+        final count = newTubes < 0 ? -newTubes : 0;
+        if (money > 0 || count > 0) {
+          // Only undoing a credit sale or a container loan can be settled
+          // by handing something back.
+          if ((money > 0 && old.type != TransactionType.credit) ||
+              (count > 0 && old.type != TransactionType.containerIn)) {
+            throw BalanceException();
+          }
+          if (!allowRefund) throw RefundRequired(money, count);
+          await txn.insert(
+              'transactions',
+              Transaction(
+                customerId: old.customerId,
+                mode: old.mode,
+                type: money > 0
+                    ? TransactionType.repayment
+                    : TransactionType.containerOut,
+                itemName: money > 0
+                    ? AppLang.t('Pengembalian uang', 'Refund')
+                    : AppLang.t('Koreksi tabung', 'Container correction'),
+                quantity: money > 0 ? 1 : -count.toDouble(),
+                unit: money > 0 ? 'kali' : 'tabung',
+                unitPrice: -money,
+                totalPrice: -money,
+                paymentMethod: money > 0 ? PaymentMethod.cash : null,
+              ).toMap());
+          newDebt += money;
+          newTubes += count;
+        }
+        await txn.update(
+            'customers', {'debt': newDebt, 'container_balance': newTubes},
+            where: 'id = ?', whereArgs: [old.customerId]);
+      }
+      String describe(Transaction t) =>
+          '${t.type.label}: ${t.itemName}, ${t.quantity} ${t.unit}, Rp ${t.totalPrice}';
+      await txn.insert('change_log', {
+        'mode': old.mode.name,
+        'action': updated == null ? 'void' : 'edit',
+        'detail': updated == null
+            ? '${describe(old)} (${old.createdAt})'
+            : '${describe(old)} -> ${describe(updated)}',
+      });
+      if (updated == null) {
+        await txn.delete('transactions', where: 'id = ?', whereArgs: [old.id]);
+      } else {
+        await txn.update('transactions', updated.toMap(),
+            where: 'id = ?', whereArgs: [old.id]);
+      }
+    });
   }
 
   /// Deletes a transaction row. This does NOT reverse debt or container

@@ -1,4 +1,5 @@
-﻿import 'business_mode.dart';
+import '../utils/app_lang.dart';
+import 'business_mode.dart';
 
 /// Kinds of transactions stored in `transactions.type`.
 ///
@@ -16,19 +17,19 @@ enum TransactionType {
   /// Raw value stored in the database.
   final String value;
 
-  /// Indonesian label shown in the UI.
+  /// Bilingual label shown in the UI.
   String get label {
     switch (this) {
       case TransactionType.sale:
-        return 'Penjualan Tunai';
+        return AppLang.t('Lunas', 'Paid');
       case TransactionType.credit:
-        return 'Penjualan Bon (Piutang)';
+        return AppLang.t('Kasbon', 'Credit Sale');
       case TransactionType.repayment:
-        return 'Pelunasan Utang';
+        return AppLang.t('Bayar Utang', 'Debt Payment');
       case TransactionType.containerIn:
-        return 'Setor Tabung';
+        return AppLang.t('Pinjam Tabung', 'Container Lent');
       case TransactionType.containerOut:
-        return 'Retur Tabung';
+        return AppLang.t('Tabung Kembali', 'Container Returned');
     }
   }
 

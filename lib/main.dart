@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 
@@ -130,6 +131,9 @@ class _KasirMikroAppState extends State<KasirMikroApp> {
       builder: (context, lang, _) => MaterialApp(
         title: 'Kasir saja',
         debugShowCheckedModeBanner: false,
+        locale: Locale(lang),
+        supportedLocales: const [Locale('id'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: _buildModernTheme(),
         home: mode == null
             ? OnboardingModeScreen(onModeSelected: _selectMode)

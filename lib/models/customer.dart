@@ -1,4 +1,4 @@
-﻿import 'business_mode.dart';
+import 'business_mode.dart';
 
 /// A customer of Kasir saja; mirrors the `customers` table (SPEC.md §3.2).
 ///

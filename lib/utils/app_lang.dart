@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
 class AppLang {
   static final ValueNotifier<String> current = ValueNotifier<String>('id');

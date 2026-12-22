@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../db/database_helper.dart';
@@ -8,6 +8,7 @@ import '../models/preset.dart';
 import '../models/transaction.dart';
 import '../utils/app_lang.dart';
 import '../utils/currency_formatter.dart';
+import 'preset_screen.dart';
 
 class AddTransactionScreen extends StatefulWidget {
   const AddTransactionScreen({super.key, required this.mode});
@@ -93,14 +94,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       _unit = preset.unit;
       _priceController.text = '${preset.unitPrice}';
       _qtyController.text = formatQuantity(preset.defaultQty);
-      _type = TransactionType.sale;
-      _paymentMethod = PaymentMethod.cash;
+      // Keep "Kasbon" if the cashier already chose it.
+      if (_type != TransactionType.credit) _type = TransactionType.sale;
     });
   }
 
   void _bumpQuantity(double delta) {
     final next = _quantity + delta;
-    _qtyController.text = formatQuantity(next <= 0 ? 0 : next);
+    setState(() => _qtyController.text = formatQuantity(next <= 0 ? 0 : next));
   }
 
   void _changeType(TransactionType type) {
@@ -109,16 +110,26 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       if (type != TransactionType.sale && _customerId == null) {
         _customerId = _newCustomerSentinel;
       }
+      if (type == TransactionType.sale &&
+          _isCreatingNewCustomer &&
+          _newCustomerNameController.text.trim().isEmpty) {
+        _customerId = null;
+      }
       switch (type) {
         case TransactionType.sale:
         case TransactionType.credit:
-          break;
+          // Clear the automatic name left over from a container entry.
+          if ([
+            'Pinjam tabung', 'Lend container', 'Tabung kembali', 'Container return'
+          ].contains(_nameController.text)) {
+            _nameController.clear();
+          }
         case TransactionType.repayment:
           _nameController.text = AppLang.t('Pelunasan utang', 'Debt repayment');
         case TransactionType.containerIn:
-          _nameController.text = AppLang.t('Setor tabung', 'Container deposit');
+          _nameController.text = AppLang.t('Pinjam tabung', 'Lend container');
         case TransactionType.containerOut:
-          _nameController.text = AppLang.t('Retur tabung', 'Container return');
+          _nameController.text = AppLang.t('Tabung kembali', 'Container return');
       }
     });
   }
@@ -126,7 +137,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   Future<void> _save() async {
     if (_saving) return;
 
-    int? resolvedCustomerId = _isCreatingNewCustomer ? null : _customerId;
+    final int? resolvedCustomerId = _isCreatingNewCustomer ? null : _customerId;
+    Customer? newCustomer;
 
     if (_isCreatingNewCustomer) {
       final newName = _newCustomerNameController.text.trim();
@@ -134,17 +146,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         _showError(AppLang.t('Nama pelanggan baru wajib diisi.', 'New customer name is required.'));
         return;
       }
-      final newCustomer = Customer(
+      final phone = _newCustomerPhoneController.text.trim();
+      if (phone.isNotEmpty && phone.replaceAll(RegExp(r'[^0-9]'), '').length < 8) {
+        _showError(AppLang.t('Nomor WhatsApp terlalu pendek.', 'WhatsApp number is too short.'));
+        return;
+      }
+      newCustomer = Customer(
         mode: widget.mode,
         name: newName,
-        phone: _newCustomerPhoneController.text.trim().isEmpty
-            ? null
-            : _newCustomerPhoneController.text.trim(),
+        phone: phone.isEmpty ? null : phone,
       );
-      resolvedCustomerId = await DatabaseHelper.instance.insertCustomer(newCustomer);
     }
 
-    if (_needsCustomer && resolvedCustomerId == null) {
+    if (_needsCustomer && resolvedCustomerId == null && newCustomer == null) {
       _showError(AppLang.t('Pilih atau tambah pelanggan baru terlebih dahulu.', 'Please select or add a customer first.'));
       return;
     }
@@ -214,7 +228,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
     setState(() => _saving = true);
     try {
-      await DatabaseHelper.instance.insertTransaction(tx);
+      await DatabaseHelper.instance.insertTransaction(tx, newCustomer: newCustomer);
       if (!mounted) return;
       Navigator.pop(context, true);
     } catch (error) {
@@ -243,37 +257,54 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          if (_presets.isNotEmpty) ...[
-            Text(
-              AppLang.t('Preset Cepat', 'Quick Presets'),
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final preset in _presets)
-                  ActionChip(
-                    label: Text(
-                      '${preset.itemName} (${formatRupiah(preset.unitPrice)})',
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  AppLang.t('Preset Cepat', 'Quick Presets'),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.tune),
+                label: Text(AppLang.t('Tambah / Kelola', 'Add / Manage')),
+                onPressed: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => PresetScreen(mode: widget.mode),
                     ),
-                    onPressed: () => _applyPreset(preset),
+                  );
+                  await _loadLookups();
+                },
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final preset in _presets)
+                ActionChip(
+                  label: Text(
+                    '${preset.itemName} (${formatRupiah(preset.unitPrice)})',
                   ),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-          SegmentedButton<TransactionType>(
-            segments: [
-              for (final type in _availableTypes)
-                ButtonSegment<TransactionType>(
-                  value: type,
-                  label: Text(type.label),
+                  onPressed: () => _applyPreset(preset),
                 ),
             ],
-            selected: {_type},
-            onSelectionChanged: (values) => _changeType(values.first),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final type in _availableTypes)
+                ChoiceChip(
+                  label: Text(type.label),
+                  selected: _type == type,
+                  onSelected: (_) => _changeType(type),
+                ),
+            ],
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<int?>(
@@ -430,7 +461,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 for (final method in PaymentMethod.values)
                   ButtonSegment<PaymentMethod>(
                     value: method,
-                    label: Text(method == PaymentMethod.cash ? AppLang.t('Tunai', 'Cash') : method.name.toUpperCase()),
+                    label: Text(method == PaymentMethod.cash ? AppLang.t('Tunai', 'Cash') : method == PaymentMethod.qris ? 'QRIS' : 'Transfer'),
                   ),
               ],
               selected: {_paymentMethod},

@@ -1,7 +1,7 @@
-﻿import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_lang.dart';
+import 'currency_formatter.dart' as money;
 
 class WaHelper {
   static String formatPhone(String rawPhone) {
@@ -11,17 +11,11 @@ class WaHelper {
     } else if (!clean.startsWith('62') && clean.isNotEmpty) {
       clean = '62$clean';
     }
+    if (clean.startsWith('620')) clean = '62${clean.substring(3)}';
     return clean;
   }
 
-  static String formatRupiah(num amount) {
-    final formatter = NumberFormat.currency(
-      locale: 'id_ID',
-      symbol: 'Rp',
-      decimalDigits: 0,
-    );
-    return formatter.format(amount);
-  }
+  static String formatRupiah(num amount) => money.formatRupiah(amount.round());
 
   static String buildReminderMessage({
     required String customerName,
@@ -80,9 +74,11 @@ class WaHelper {
     if (formattedPhone.isEmpty) return false;
 
     final waUri = Uri.https('wa.me', '/$formattedPhone', {'text': message});
-    if (await canLaunchUrl(waUri)) {
+    // No canLaunchUrl: on Android 11+ it returns false without <queries>.
+    try {
       return await launchUrl(waUri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
     }
-    return false;
   }
 }

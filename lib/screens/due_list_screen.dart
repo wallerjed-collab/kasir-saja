@@ -1,5 +1,6 @@
-﻿import 'detail_sheets.dart';
+import 'detail_sheets.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../db/database_helper.dart';
 import '../models/business_mode.dart';
@@ -13,10 +14,12 @@ class DueListScreen extends StatefulWidget {
   const DueListScreen({
     super.key,
     required this.mode,
+    this.token = 0,
     this.onDataChanged,
   });
 
   final BusinessMode mode;
+  final int token;
   final VoidCallback? onDataChanged;
 
   @override
@@ -27,6 +30,7 @@ class _DueListScreenState extends State<DueListScreen> {
   bool _isLoading = true;
   List<Customer> _customers = [];
   Map<int, List<Transaction>> _creditHistoryByCustomer = {};
+  bool _busy = false;
 
   @override
   void initState() {
@@ -37,19 +41,18 @@ class _DueListScreenState extends State<DueListScreen> {
   @override
   void didUpdateWidget(covariant DueListScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.mode != widget.mode) {
+    if (oldWidget.mode != widget.mode || oldWidget.token != widget.token) {
       _loadDueCustomers();
     }
   }
 
   Future<void> _loadDueCustomers() async {
-    setState(() => _isLoading = true);
+    if (!mounted) return;
     try {
       final db = DatabaseHelper.instance;
       final allCustomers = await db.getCustomers(mode: widget.mode);
-      final allTx = await db.getTransactions(mode: widget.mode, limit: 200);
+      final allTx = await db.getTransactions(mode: widget.mode, limit: 1000000);
 
-      // Hitung ulang saldo utang & tabung dari transaksi jika perlu agar selalu akurat
       final filtered = allCustomers
           .where((c) => c.debt > 0 || c.containerBalance > 0)
           .toList()
@@ -105,9 +108,7 @@ class _DueListScreenState extends State<DueListScreen> {
       note: AppLang.t('Dibayar dari Tab Piutang', 'Paid from Receivables tab'),
     );
 
-    await DatabaseHelper.instance.insertTransaction(tx);
-    await _loadDueCustomers();
-    widget.onDataChanged?.call();
+    if (!await _record(tx)) return;
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -137,6 +138,7 @@ class _DueListScreenState extends State<DueListScreen> {
             TextField(
               controller: controller,
               keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               autofocus: true,
               decoration: InputDecoration(
                 labelText: AppLang.t('Nominal Bayar (Rp)', 'Payment Amount (Rp)'),
@@ -152,6 +154,7 @@ class _DueListScreenState extends State<DueListScreen> {
             child: Text(AppLang.t('Batal', 'Cancel')),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
             onPressed: () {
               final val = int.tryParse(controller.text) ?? 0;
               if (val > 0) {
@@ -183,9 +186,50 @@ class _DueListScreenState extends State<DueListScreen> {
       note: AppLang.t('Dikembalikan penuh', 'Fully returned'),
     );
 
-    await DatabaseHelper.instance.insertTransaction(tx);
-    await _loadDueCustomers();
-    widget.onDataChanged?.call();
+    await _record(tx);
+  }
+
+  /// Saves once (ignores double taps) and refreshes every tab.
+  Future<bool> _record(Transaction tx) async {
+    if (_busy) return false;
+    _busy = true;
+    final onChanged = widget.onDataChanged;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await DatabaseHelper.instance.insertTransaction(tx);
+      await _loadDueCustomers();
+      onChanged?.call();
+      return true;
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(AppLang.t('Gagal menyimpan: $e', 'Failed to save: $e')),
+      ));
+      await _loadDueCustomers();
+      return false;
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<bool> _confirm(String message) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(AppLang.t('Batal', 'Cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(AppLang.t('Ya', 'Yes')),
+          ),
+        ],
+      ),
+    );
+    return ok == true && mounted;
   }
 
   @override
@@ -337,15 +381,27 @@ class _DueListScreenState extends State<DueListScreen> {
                                     ),
                                     OutlinedButton.icon(
                                       icon: const Icon(Icons.check_circle_outline, size: 18),
-                                      label: Text(AppLang.t('Lunas', 'Settle All')),
-                                      onPressed: () => _settleDebt(c),
+                                      label: Text(AppLang.t('Tandai Lunas', 'Mark Paid')),
+                                      onPressed: () async {
+                                        if (await _confirm(AppLang.t(
+                                            '${c.name} melunasi ${WaHelper.formatRupiah(c.debt)} secara tunai?',
+                                            '${c.name} pays ${WaHelper.formatRupiah(c.debt)} in cash?'))) {
+                                          await _settleDebt(c);
+                                        }
+                                      },
                                     ),
                                   ],
                                   if (c.containerBalance > 0)
                                     OutlinedButton.icon(
                                       icon: const Icon(Icons.local_drink_outlined, size: 18),
-                                      label: Text(AppLang.t('Galon Kembali', 'Returned')),
-                                      onPressed: () => _returnContainers(c),
+                                      label: Text(AppLang.t('Tabung Kembali', 'All Returned')),
+                                      onPressed: () async {
+                                        if (await _confirm(AppLang.t(
+                                            '${c.containerBalance} tabung dari ${c.name} sudah kembali semua?',
+                                            'All ${c.containerBalance} container(s) returned by ${c.name}?'))) {
+                                          await _returnContainers(c);
+                                        }
+                                      },
                                     ),
                                 ],
                               ),

@@ -1,6 +1,7 @@
-﻿import 'detail_sheets.dart';
+import 'detail_sheets.dart';
 import '../utils/app_lang.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/database_helper.dart';
 import '../models/business_mode.dart';
@@ -51,7 +52,7 @@ class _HomeScreenState extends State<HomeScreen>
     if (result == true) {
       setState(() => _reloadToken += 1);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Transaksi tersimpan')),
+        SnackBar(content: Text(AppLang.t('Transaksi tersimpan', 'Transaction saved'))),
       );
     }
   }
@@ -62,37 +63,47 @@ class _HomeScreenState extends State<HomeScreen>
       appBar: AppBar(
         title: Text('Kasir saja • ${widget.mode.label}'),
         actions: [
-          TextButton.icon(
+          IconButton(
+            onPressed: () => showChangeLogSheet(context, widget.mode),
+            icon: const Icon(Icons.manage_history),
+            tooltip: AppLang.t('Riwayat Ubah & Batal', 'Edit & Void History'),
+          ),
+          TextButton(
+            onPressed: AppLang.toggle,
+            child: Text(AppLang.isEn ? 'ID' : 'EN'),
+          ),
+          IconButton(
             onPressed: widget.onSwitchMode,
             icon: const Icon(Icons.swap_horiz),
-            label: const Text('Ganti Mode'),
+            tooltip: AppLang.t('Ganti Mode', 'Switch Mode'),
           ),
         ],
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
-          tabs: const [
-            Tab(icon: Icon(Icons.dashboard_outlined), text: 'Ringkasan'),
-            Tab(icon: Icon(Icons.receipt_long_outlined), text: 'Riwayat'),
-            Tab(icon: Icon(Icons.people_outline), text: 'Pelanggan'),
-            Tab(icon: Icon(Icons.savings_outlined), text: 'Piutang'),
+          tabs: [
+            Tab(icon: const Icon(Icons.dashboard_outlined), text: AppLang.t('Ringkasan', 'Summary')),
+            Tab(icon: const Icon(Icons.receipt_long_outlined), text: AppLang.t('Riwayat', 'History')),
+            Tab(icon: const Icon(Icons.people_outline), text: AppLang.t('Pelanggan', 'Customers')),
+            Tab(icon: const Icon(Icons.savings_outlined), text: AppLang.t('Piutang', 'Receivables')),
           ],
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openAddTransaction,
         icon: const Icon(Icons.add),
-        label: const Text('Transaksi'),
+        label: Text(AppLang.t('Transaksi', 'Transaction')),
       ),
       body: TabBarView(
         controller: _tabController,
         children: [
           _SummaryTab(mode: widget.mode, token: _reloadToken),
-          _HistoryTab(mode: widget.mode, token: _reloadToken),
+          _HistoryTab(mode: widget.mode, token: _reloadToken, onChanged: () => setState(() => _reloadToken += 1)),
           _CustomersTab(mode: widget.mode, token: _reloadToken, onChanged: () => setState(() => _reloadToken += 1)),
-          KeyedSubtree(
-            key: ValueKey('due_${widget.mode.name}_$_reloadToken'),
-            child: DueListScreen(mode: widget.mode, onDataChanged: () => setState(() => _reloadToken += 1)),
+          DueListScreen(
+            mode: widget.mode,
+            token: _reloadToken,
+            onDataChanged: () => setState(() => _reloadToken += 1),
           ),
         ],
       ),
@@ -140,12 +151,12 @@ class _SummaryTabState extends State<_SummaryTab> {
         }
         if (snapshot.hasError) {
           return Center(
-            child: Text('Gagal memuat ringkasan: ${snapshot.error}'),
+            child: Text(AppLang.t('Gagal memuat ringkasan: ${snapshot.error}', 'Failed to load summary: ${snapshot.error}')),
           );
         }
         final summary = snapshot.data;
         if (summary == null) {
-          return const Center(child: Text('Tidak ada data.'));
+          return Center(child: Text(AppLang.t('Tidak ada data.', 'No data.')));
         }
         return _SummaryContent(mode: widget.mode, summary: summary);
       },
@@ -165,29 +176,29 @@ class _SummaryContent extends StatelessWidget {
     final cards = <Widget>[
       _StatCard(
         icon: Icons.point_of_sale_outlined,
-        label: 'Penjualan hari ini',
+        label: AppLang.t('Penjualan hari ini', 'Sales today'),
         value: formatRupiah(summary.salesTotal),
-        caption: '${summary.salesCount} transaksi',
+        caption: AppLang.t('${summary.salesCount} transaksi', '${summary.salesCount} transaction(s)'),
         color: theme.colorScheme.primary,
       ),
       _StatCard(
         icon: Icons.payments_outlined,
-        label: 'Cicilan masuk hari ini',
+        label: AppLang.t('Utang dibayar hari ini', 'Debt paid today'),
         value: formatRupiah(summary.collected),
         caption: AppLang.t('pelunasan utang', 'debt payments'),
         color: Colors.green,
       ),
       _StatCard(
         icon: Icons.savings_outlined,
-        label: 'Total piutang',
+        label: AppLang.t('Total piutang', 'Total receivables'),
         value: formatRupiah(summary.debtOutstanding),
-        caption: 'baru hari ini ${formatRupiah(summary.debtAdded)}',
+        caption: AppLang.t('baru hari ini ${formatRupiah(summary.debtAdded)}', 'new today ${formatRupiah(summary.debtAdded)}'),
         color: Colors.deepOrange,
       ),
       if (mode == BusinessMode.galon)
         _StatCard(
           icon: Icons.inventory_2_outlined,
-          label: 'Galon/tabung dipinjam',
+          label: AppLang.t('Galon/tabung dipinjam', 'Containers lent'),
           value: '${summary.containersLent} unit',
           caption: AppLang.t('belum dikembalikan', 'not yet returned'),
           color: theme.colorScheme.tertiary,
@@ -198,19 +209,21 @@ class _SummaryContent extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
       children: [
         Text(
-          'Hari ini • ${formatDate(DateTime.now())}',
+          '${AppLang.t('Hari ini', 'Today')} • ${formatDate(DateTime.now())}',
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w600,
           ),
         ),
         const SizedBox(height: 12),
-        GridView.count(
-          crossAxisCount: 2,
+        GridView(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            mainAxisExtent: MediaQuery.textScalerOf(context).scale(108),
+          ),
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 1.8,
           children: cards,
         ),
       ],
@@ -258,12 +271,13 @@ class _StatCard extends StatelessWidget {
                 ),
               ],
             ),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
             Text(
@@ -285,23 +299,66 @@ class _StatCard extends StatelessWidget {
 // Tab 2: Riwayat transaksi
 // ---------------------------------------------------------------------------
 
+typedef _History = ({
+  List<Transaction> items,
+  Map<TransactionType, int> totals,
+});
+
 class _HistoryTab extends StatefulWidget {
-  const _HistoryTab({required this.mode, required this.token});
+  const _HistoryTab({required this.mode, required this.token, required this.onChanged});
 
   final BusinessMode mode;
   final int token;
+  final VoidCallback onChanged;
 
   @override
   State<_HistoryTab> createState() => _HistoryTabState();
 }
 
-class _HistoryTabState extends State<_HistoryTab> {
-  late Future<List<Transaction>> _future;
+class _HistoryTabState extends State<_HistoryTab>
+    with AutomaticKeepAliveClientMixin {
+  static const int _pageSize = 100;
+
+  late Future<_History> _future;
+  String _filter = 'all';
+  DateTimeRange? _range;
+  int _limit = _pageSize;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
-    _future = _load();
+    _future = _restore();
+  }
+
+  /// Reads the last used filter; falls back to "all" if it cannot be read.
+  Future<_History> _restore() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final start = DateTime.tryParse(prefs.getString('history_start') ?? '');
+      final end = DateTime.tryParse(prefs.getString('history_end') ?? '');
+      if (start != null && end != null) {
+        _range = DateTimeRange(start: start, end: end);
+      }
+      final saved = prefs.getString('history_filter') ?? 'all';
+      _filter = saved == 'custom' && _range == null ? 'all' : saved;
+      if (mounted) setState(() {});
+    } catch (_) {}
+    return _load();
+  }
+
+  Future<void> _remember() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('history_filter', _filter);
+      final range = _range;
+      if (range != null) {
+        await prefs.setString('history_start', range.start.toIso8601String());
+        await prefs.setString('history_end', range.end.toIso8601String());
+      }
+    } catch (_) {}
   }
 
   @override
@@ -312,39 +369,162 @@ class _HistoryTabState extends State<_HistoryTab> {
     }
   }
 
-  Future<List<Transaction>> _load() =>
-      DatabaseHelper.instance.getTransactions(mode: widget.mode, limit: 50);
+  Future<_History> _load() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime? from;
+    DateTime? last;
+    if (_filter == 'today') {
+      from = today;
+      last = today;
+    } else if (_filter == 'week') {
+      from = DateTime(now.year, now.month, now.day - 6);
+      last = today;
+    } else if (_filter == 'month') {
+      from = DateTime(now.year, now.month);
+      last = today;
+    } else if (_filter == 'custom') {
+      from = _range?.start;
+      last = _range?.end;
+    }
+    final to = last == null
+        ? null
+        : DateTime(last.year, last.month, last.day, 23, 59, 59);
+    final db = DatabaseHelper.instance;
+    // One extra row tells us whether there is more to load.
+    final items = await db.getTransactions(
+        mode: widget.mode, from: from, to: to, limit: _limit + 1);
+    final totals = await db.getPeriodTotals(widget.mode, from: from, to: to);
+    return (items: items, totals: totals);
+  }
+
+  Future<void> _select(String filter) async {
+    var range = _range;
+    if (filter == 'custom') {
+      range = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2020),
+        lastDate: DateTime.now(),
+        initialDateRange: _range,
+        helpText: AppLang.t('Pilih tanggal', 'Select dates'),
+        saveText: AppLang.t('Pilih', 'Select'),
+      );
+      if (range == null || !mounted) return;
+    }
+    setState(() {
+      _filter = filter;
+      _range = range;
+      _limit = _pageSize;
+      _future = _load();
+    });
+    await _remember();
+  }
+
+  Widget _filterBar() {
+    final range = _range;
+    final options = {
+      'all': AppLang.t('Semua', 'All'),
+      'today': AppLang.t('Hari ini', 'Today'),
+      'week': AppLang.t('7 hari', '7 days'),
+      'month': AppLang.t('Bulan ini', 'This month'),
+      'custom': _filter == 'custom' && range != null
+          ? '${formatDate(range.start)} - ${formatDate(range.end)}'
+          : AppLang.t('Pilih tanggal', 'Pick dates'),
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Wrap(
+        spacing: 8,
+        children: [
+          for (final o in options.entries)
+            ChoiceChip(
+              avatar: o.key == 'custom'
+                  ? const Icon(Icons.calendar_month, size: 18)
+                  : null,
+              label: Text(o.value),
+              selected: _filter == o.key,
+              onSelected: (_) => _select(o.key),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _totals(Map<TransactionType, int> totals) {
+    final credit = totals[TransactionType.credit] ?? 0;
+    final sales = (totals[TransactionType.sale] ?? 0) + credit;
+    final paid = totals[TransactionType.repayment] ?? 0;
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Text(
+        '${AppLang.t('Penjualan', 'Sales')}: ${formatRupiah(sales)}\n'
+        '${AppLang.t('Kasbon', 'Credit')}: ${formatRupiah(credit)}  •  '
+        '${AppLang.t('Utang dibayar', 'Debt paid')}: ${formatRupiah(paid)}',
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<Transaction>>(
+    super.build(context);
+    return Column(
+      children: [
+        _filterBar(),
+        Expanded(child: _list()),
+      ],
+    );
+  }
+
+  Widget _list() {
+    return FutureBuilder<_History>(
       future: _future,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
+        // Old rows stay on screen while more load, keeping the scroll position.
+        if (snapshot.connectionState != ConnectionState.done &&
+            !snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
           return Center(
-            child: Text('Gagal memuat riwayat: ${snapshot.error}'),
+            child: Text(AppLang.t('Gagal memuat riwayat: ${snapshot.error}', 'Failed to load history: ${snapshot.error}')),
           );
         }
-        final items = snapshot.data ?? const <Transaction>[];
+        final all = snapshot.data?.items ?? const <Transaction>[];
+        final hasMore = all.length > _limit;
+        final items = hasMore ? all.sublist(0, _limit) : all;
         if (items.isEmpty) {
-          return const _EmptyState(
-            message:
-                'Belum ada transaksi.\nTekan tombol "Transaksi" untuk menambah.',
+          return _EmptyState(
+            message: _filter == 'all'
+                ? AppLang.t(
+                    'Belum ada transaksi.\nTekan tombol "Transaksi" untuk menambah.',
+                    'No transactions yet.\nTap "Transaction" to add one.',
+                  )
+                : AppLang.t('Tidak ada transaksi pada periode ini.',
+                    'No transactions in this period.'),
           );
         }
         return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(0, 8, 0, 88),
-          itemCount: items.length,
+          padding: const EdgeInsets.only(bottom: 88),
+          itemCount: items.length + (hasMore ? 2 : 1),
           separatorBuilder: (context, index) => const Divider(height: 1),
           itemBuilder: (context, index) {
-            final tx = items[index];
+            if (index == 0) return _totals(snapshot.data!.totals);
+            if (index > items.length) {
+              return TextButton(
+                onPressed: () => setState(() {
+                  _limit += _pageSize;
+                  _future = _load();
+                }),
+                child: Text(AppLang.t('Muat lebih banyak', 'Load more')),
+              );
+            }
+            final tx = items[index - 1];
             final date = parseStoredDateTime(tx.createdAt);
             final datePart = date == null ? '' : ' • ${formatDateTime(date)}';
             return ListTile(
-              onTap: () async { final custs = await DatabaseHelper.instance.getCustomers(mode: widget.mode); final matched = custs.where((c) => c.id == tx.customerId).firstOrNull; if (context.mounted) { showTransactionDetailSheet(context, tx: tx, customer: matched); } },
+              onTap: () async { final custs = await DatabaseHelper.instance.getCustomers(mode: widget.mode); final matched = custs.where((c) => c.id == tx.customerId).firstOrNull; if (context.mounted) { showTransactionDetailSheet(context, tx: tx, customer: matched, onChanged: widget.onChanged); } },
               leading: CircleAvatar(
                 child: Icon(_iconFor(tx.type), size: 20),
               ),
@@ -354,9 +534,12 @@ class _HistoryTabState extends State<_HistoryTab> {
                 '${tx.unit}$datePart',
               ),
               trailing: Text(
-                tx.totalPrice > 0 ? formatRupiah(tx.totalPrice) : '—',
+                tx.totalPrice != 0 ? formatRupiah(tx.totalPrice) : '—',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w600,
+                      color: tx.type == TransactionType.credit
+                          ? Colors.red.shade700
+                          : null,
                     ),
               ),
             );
@@ -423,13 +606,13 @@ class _CustomersTabState extends State<_CustomersTab> {
         }
         if (snapshot.hasError) {
           return Center(
-            child: Text('Gagal memuat pelanggan: ${snapshot.error}'),
+            child: Text(AppLang.t('Gagal memuat pelanggan: ${snapshot.error}', 'Failed to load customers: ${snapshot.error}')),
           );
         }
         final customers = snapshot.data ?? const <Customer>[];
         if (customers.isEmpty) {
-          return const _EmptyState(
-            message: 'Belum ada pelanggan untuk mode ini.',
+          return _EmptyState(
+            message: AppLang.t('Belum ada pelanggan untuk mode ini.', 'No customers for this mode yet.'),
           );
         }
         return ListView.separated(
@@ -481,7 +664,7 @@ class _CustomerBadges extends StatelessWidget {
     if (customer.hasDebt) {
       badges.add(
         _Badge(
-          text: 'Utang ${formatRupiah(customer.debt)}',
+          text: '${AppLang.t('Utang', 'Debt')} ${formatRupiah(customer.debt)}',
           color: theme.colorScheme.errorContainer,
           textColor: theme.colorScheme.onErrorContainer,
         ),
@@ -490,7 +673,7 @@ class _CustomerBadges extends StatelessWidget {
     if (customer.hasLentContainers) {
       badges.add(
         _Badge(
-          text: '${customer.containerBalance} tabung',
+          text: AppLang.t('${customer.containerBalance} tabung', '${customer.containerBalance} container(s)'),
           color: theme.colorScheme.tertiaryContainer,
           textColor: theme.colorScheme.onTertiaryContainer,
         ),
@@ -499,11 +682,12 @@ class _CustomerBadges extends StatelessWidget {
     if (badges.isEmpty) return const SizedBox.shrink();
     return Column(
       mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        for (final badge in badges) ...[
-          badge,
-          const SizedBox(height: 4),
+        for (var i = 0; i < badges.length; i++) ...[
+          if (i > 0) const SizedBox(height: 4),
+          badges[i],
         ],
       ],
     );
