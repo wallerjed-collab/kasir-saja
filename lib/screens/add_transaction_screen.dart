@@ -431,7 +431,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 for (final method in PaymentMethod.values)
                   ButtonSegment<PaymentMethod>(
                     value: method,
-                    label: Text(method.label),
+                    label: Text(method == PaymentMethod.cash ? AppLang.t('Tunai', 'Cash') : method.name.toUpperCase()),
                   ),
               ],
               selected: {_paymentMethod},
