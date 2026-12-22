@@ -91,7 +91,7 @@ class _HomeScreenState extends State<HomeScreen>
           _CustomersTab(mode: widget.mode, token: _reloadToken),
           KeyedSubtree(
             key: ValueKey('due_${widget.mode.name}_$_reloadToken'),
-            child: DueListScreen(mode: widget.mode),
+            child: DueListScreen(mode: widget.mode, onDataChanged: () => setState(() => _reloadToken += 1)),
           ),
         ],
       ),
