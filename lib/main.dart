@@ -6,6 +6,7 @@ import 'models/business_mode.dart';
 import 'screens/add_transaction_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding_mode_screen.dart';
+import 'utils/app_lang.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,43 +25,117 @@ class KasirMikroApp extends StatefulWidget {
 class _KasirMikroAppState extends State<KasirMikroApp> {
   BusinessMode? _activeMode;
 
-  void _selectMode(BusinessMode mode) {
-    setState(() => _activeMode = mode);
-  }
-
-  void _switchMode() {
-    setState(() => _activeMode = null);
-  }
+  void _selectMode(BusinessMode mode) => setState(() => _activeMode = mode);
+  void _switchMode() => setState(() => _activeMode = null);
 
   Route<dynamic>? _onGenerateRoute(RouteSettings settings) {
-    switch (settings.name) {
-      case '/add-transaction':
-        final mode = settings.arguments;
-        if (mode is BusinessMode) {
-          return MaterialPageRoute<dynamic>(
-            builder: (context) => AddTransactionScreen(mode: mode),
-          );
-        }
-        return null;
-      default:
-        return null;
+    if (settings.name == '/add-transaction' && settings.arguments is BusinessMode) {
+      return MaterialPageRoute<dynamic>(
+        builder: (context) => AddTransactionScreen(mode: settings.arguments as BusinessMode),
+      );
     }
+    return null;
+  }
+
+  ThemeData _buildModernTheme() {
+    const seed = Color(0xFF0F766E); // Modern Emerald Teal
+    final scheme = ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: Brightness.light,
+      surface: const Color(0xFFF3F6F5),
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: const Color(0xFFF3F6F5),
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF111827),
+        elevation: 0,
+        scrolledUnderElevation: 1,
+        centerTitle: false,
+        titleTextStyle: const TextStyle(
+          color: Color(0xFF111827),
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: Colors.grey.shade200, width: 1),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.grey.shade300),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.grey.shade300),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: seed, width: 2),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(52),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          side: BorderSide(color: Colors.grey.shade300),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: seed,
+        foregroundColor: Colors.white,
+        elevation: 3,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: seed,
+        unselectedLabelColor: Colors.grey.shade600,
+        indicatorColor: seed,
+        indicatorSize: TabBarIndicatorSize.label,
+        labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final mode = _activeMode;
-    return MaterialApp(
-      title: 'Kasir saja',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: Colors.indigo,
+    return ValueListenableBuilder<String>(
+      valueListenable: AppLang.current,
+      builder: (context, lang, _) => MaterialApp(
+        title: 'Kasir saja',
+        debugShowCheckedModeBanner: false,
+        theme: _buildModernTheme(),
+        home: mode == null
+            ? OnboardingModeScreen(onModeSelected: _selectMode)
+            : HomeScreen(mode: mode, onSwitchMode: _switchMode),
+        onGenerateRoute: _onGenerateRoute,
       ),
-      home: mode == null
-          ? OnboardingModeScreen(onModeSelected: _selectMode)
-          : HomeScreen(mode: mode, onSwitchMode: _switchMode),
-      onGenerateRoute: _onGenerateRoute,
     );
   }
 }
