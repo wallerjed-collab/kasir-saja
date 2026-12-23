@@ -379,6 +379,85 @@ class DatabaseHelper {
     );
   }
 
+  /// Keeps a copy of the old database file before it is migrated.
+  Future<void> _backupBeforeUpgrade(String path) async {
+    try {
+      if (!await databaseExists(path)) return;
+      final old = await openReadOnlyDatabase(path);
+      final version = await old.getVersion();
+      await old.close();
+      if (version < _databaseVersion) {
+        await File(path).copy('$path.v$version.bak');
+      }
+    } catch (_) {
+      // The migration itself is transactional, so a failed copy is not fatal.
+    }
+  }
+
+  /// Unreturned rental units per customer and item. Returns consume the
+  /// oldest loan first; returns with an unknown name apply to any item.
+  Future<Map<int, List<RentalLot>>> getRentalLots() async {
+    final db = await database;
+    final rows = await db.query('transactions',
+        where: 'mode = ? AND customer_id IS NOT NULL AND type IN (?, ?)',
+        whereArgs: [
+          BusinessMode.rental.name,
+          TransactionType.containerIn.value,
+          TransactionType.containerOut.value,
+        ],
+        orderBy: 'created_at, id');
+    final byCustomer = <int, List<Transaction>>{};
+    for (final row in rows) {
+      final t = Transaction.fromMap(row);
+      byCustomer.putIfAbsent(t.customerId!, () => []).add(t);
+    }
+    String key(String s) => s.trim().toLowerCase();
+    return byCustomer.map((id, list) {
+      final loans = list
+          .where((t) => t.type == TransactionType.containerIn)
+          .map((t) => RentalLot(t.itemName, t.quantity.round(), t.dueAt))
+          .toList();
+      final returned = <String, int>{};
+      for (final t in list.where((t) => t.type == TransactionType.containerOut)) {
+        returned.update(key(t.itemName), (v) => v + t.quantity.round(),
+            ifAbsent: () => t.quantity.round());
+      }
+      int consume(RentalLot lot, int amount) {
+        final used = amount < lot.count ? amount : lot.count;
+        lot.count -= used;
+        return amount - used;
+      }
+
+      var unmatched = 0;
+      returned.forEach((name, amount) {
+        var left = amount;
+        for (final lot in loans.where((l) => key(l.item) == name)) {
+          if (left > 0) left = consume(lot, left);
+        }
+        unmatched += left;
+      });
+      for (final lot in loans) {
+        if (unmatched > 0) unmatched = consume(lot, unmatched);
+      }
+
+      // Merge lots of the same item, keeping the earliest deadline.
+      final merged = <String, RentalLot>{};
+      for (final lot in loans.where((l) => l.count > 0)) {
+        final m = merged[key(lot.item)];
+        if (m == null) {
+          merged[key(lot.item)] = lot;
+        } else {
+          m.count += lot.count;
+          final due = lot.due;
+          if (due != null && (m.due == null || due.compareTo(m.due!) < 0)) {
+            m.due = due;
+          }
+        }
+      }
+      return MapEntry(id, merged.values.toList());
+    });
+  }
+
   static const String _changeLogTable = '''
     CREATE TABLE change_log (
       id         INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -110,7 +110,6 @@ class _HomeScreenState extends State<HomeScreen>
         bottom: TabBar(
           isScrollable: MediaQuery.sizeOf(context).width < 600,
           controller: _tabController,
-          isScrollable: true,
           tabs: [
             Tab(icon: const Icon(Icons.dashboard_outlined), text: AppLang.t('Ringkasan', 'Summary')),
             Tab(icon: const Icon(Icons.receipt_long_outlined), text: AppLang.t('Riwayat', 'History')),
