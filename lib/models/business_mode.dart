@@ -12,7 +12,9 @@ enum BusinessMode {
   servis,
   pangkas,
   steam,
-  rental;
+  rental,
+  // ignore: constant_identifier_names
+  online_shop;
 
   bool get tracksLoans => this == galon || this == rental;
 
@@ -25,6 +27,7 @@ enum BusinessMode {
         pangkas => const ['kepala', 'paket'],
         steam => const ['unit', 'paket'],
         rental => const ['jam', 'hari', 'minggu', 'unit', 'paket'],
+        online_shop => const ['pcs', 'paket', 'lusin', 'kg', 'box'],
       };
 
   static String unitLabel(String unit) {
@@ -32,7 +35,7 @@ enum BusinessMode {
       'galon': 'gallon', 'tabung': 'cylinder', 'porsi': 'portion',
       'renceng': 'strip', 'ons': '100 g', 'servis': 'service',
       'kepala': 'head', 'paket': 'package', 'jam': 'hour', 'hari': 'day',
-      'minggu': 'week', 'kali': 'time',
+      'minggu': 'week', 'kali': 'time', 'lusin': 'dozen',
     };
     return AppLang.t(unit, en[unit] ?? unit);
   }
@@ -56,6 +59,8 @@ enum BusinessMode {
         return AppLang.t('Cuci Motor & Mobil', 'Car & Bike Wash');
       case BusinessMode.rental:
         return AppLang.t('Rental & Sewa', 'Rentals');
+      case BusinessMode.online_shop:
+        return AppLang.t('Toko Online & Reseller', 'Online Shop & Reseller');
     }
   }
 

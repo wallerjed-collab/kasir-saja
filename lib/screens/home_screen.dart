@@ -2,7 +2,9 @@ import 'detail_sheets.dart';
 import '../utils/app_lang.dart';
 import '../utils/shop_profile.dart';
 import 'profile_screen.dart';
+import '../utils/report_pdf.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/database_helper.dart';
@@ -59,9 +61,34 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  Future<void> _confirmExit() async {
+    final exit = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(AppLang.t('Ingin keluar dari aplikasi?', 'Exit app?')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(AppLang.t('Batal', 'Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(AppLang.t('Keluar', 'Exit')),
+          ),
+        ],
+      ),
+    );
+    if (exit == true) await SystemNavigator.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmExit();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -79,23 +106,20 @@ class _HomeScreenState extends State<HomeScreen>
               await Navigator.push(
                 context,
                 MaterialPageRoute<void>(
-                  builder: (ctx) => ProfileScreen(onDone: () => Navigator.pop(ctx)),
+                  builder: (ctx) => BusinessProfileScreen(onDone: () => Navigator.pop(ctx)),
                 ),
               );
               if (mounted) setState(() {});
             },
           ),
-          PopupMenuButton<String>(
-            onSelected: (v) {
-              if (v == 'log') showChangeLogSheet(context, widget.mode);
-              if (v == 'lang') AppLang.toggle();
-              if (v == 'mode') widget.onSwitchMode();
-            },
-            itemBuilder: (_) => [
-              PopupMenuItem(value: 'log', child: Text(AppLang.t('Riwayat Ubah & Batal', 'Edit & Void History'))),
-              PopupMenuItem(value: 'lang', child: Text(AppLang.t('English', 'Bahasa Indonesia'))),
-              PopupMenuItem(value: 'mode', child: Text(AppLang.t('Ganti Mode', 'Switch Mode'))),
-            ],
+          IconButton(
+            onPressed: widget.onSwitchMode,
+            icon: const Icon(Icons.swap_horiz),
+            tooltip: AppLang.t('Ganti Mode', 'Switch Mode'),
+          ),
+          TextButton(
+            onPressed: AppLang.toggle,
+            child: Text(AppLang.isEn ? 'ID' : 'EN'),
           ),
         ],
         bottom: TabBar(
@@ -127,6 +151,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ],
       ),
+    ),
     );
   }
 }
@@ -506,6 +531,34 @@ class _HistoryTabState extends State<_HistoryTab>
     return Column(
       children: [
         _filterBar(),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.manage_history),
+              tooltip: AppLang.t('Riwayat Ubah & Batal', 'Edit & Void History'),
+              onPressed: () => showChangeLogSheet(context, widget.mode),
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              tooltip: 'Download PDF',
+              onSelected: (period) async {
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  await printReport(widget.mode, period);
+                } catch (e) {
+                  messenger.showSnackBar(SnackBar(content: Text('PDF: $e')));
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'today', child: Text(AppLang.t('Hari Ini', 'Today'))),
+                PopupMenuItem(value: 'week', child: Text(AppLang.t('7 Hari Terakhir', 'Last 7 Days'))),
+                PopupMenuItem(value: 'month', child: Text(AppLang.t('Bulan Ini', 'This Month'))),
+                PopupMenuItem(value: 'all', child: Text(AppLang.t('Semua Riwayat', 'All History'))),
+              ],
+            ),
+          ],
+        ),
         Expanded(child: _list()),
       ],
     );

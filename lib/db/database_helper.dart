@@ -100,7 +100,7 @@ class DatabaseHelper {
 
   /// Bump this (and write an [DatabaseHelper._onUpgrade] branch) on every
   /// schema change (AGENTS.md §2.3).
-  static const int _databaseVersion = 5;
+  static const int _databaseVersion = 6;
 
   Database? _database;
 
@@ -168,15 +168,15 @@ class DatabaseHelper {
       ],
       'servis': [
         ('Ganti Oli & Servis Ringan', 'servis', 1),
-        ('Servis AC / Cuci AC', 'unit', 1),
+        ('Cuci / Servis AC', 'unit', 1),
         ('Ganti Sparepart', 'pcs', 1),
-        ('Pengecekan / Diagnosa', 'servis', 1),
+        ('Pengecekan Unit', 'servis', 1),
       ],
       'pangkas': [
         ('Potong Dewasa', 'kepala', 1),
         ('Potong Anak', 'kepala', 1),
-        ('Cukur Jenggot / Kumis', 'paket', 1),
-        ('Creambath / Vitamin Rambut', 'paket', 1),
+        ('Cukur Jenggot', 'paket', 1),
+        ('Creambath / Vitamin', 'paket', 1),
       ],
       'steam': [
         ('Cuci Motor Kecil', 'unit', 1),
@@ -190,6 +190,12 @@ class DatabaseHelper {
         ('Sewa 12 Jam', 'jam', 12),
         ('Sewa Harian', 'hari', 1),
         ('Paket Mingguan', 'hari', 7),
+      ],
+      'online_shop': [
+        ('Produk Satuan', 'pcs', 1),
+        ('Paket Bundling', 'paket', 1),
+        ('Pre-Order (PO)', 'pcs', 1),
+        ('Ongkos Kirim / Ekspedisi', 'paket', 1),
       ],
     };
     for (final entry in seeds.entries) {
@@ -407,6 +413,20 @@ class DatabaseHelper {
     }
     if (oldVersion < 5) {
       await db.execute('ALTER TABLE transactions ADD COLUMN due_at TEXT');
+    }
+    if (oldVersion < 6) {
+      // Rename only presets the owner never priced, then add online_shop.
+      for (final (from, to) in [
+        ('Servis AC / Cuci AC', 'Cuci / Servis AC'),
+        ('Pengecekan / Diagnosa', 'Pengecekan Unit'),
+        ('Cukur Jenggot / Kumis', 'Cukur Jenggot'),
+        ('Creambath / Vitamin Rambut', 'Creambath / Vitamin'),
+      ]) {
+        await db.update('presets', {'name': to, 'item_name': to},
+            where: 'name = ? AND item_name = ? AND unit_price = 0',
+            whereArgs: [from, from]);
+      }
+      await _seedNewModePresets(db);
     }
   }
 

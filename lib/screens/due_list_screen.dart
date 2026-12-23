@@ -1,4 +1,5 @@
 import 'detail_sheets.dart';
+import '../utils/billing.dart';
 import 'qris_screen.dart';
 import '../utils/shop_profile.dart';
 import 'package:flutter/material.dart';
@@ -373,29 +374,21 @@ class _DueListScreenState extends State<DueListScreen> {
                                           : latestItems.isNotEmpty
                                           ? latestItems.replaceAll('\n', ', ')
                                           : '${AppLang.t('Layanan', 'Service')} ${widget.mode.name}';
-                                      final msg = WaHelper.buildReminderMessage(
-                                        customerName: c.name,
-                                        serviceType: widget.mode.name,
-                                        itemsSummary: summaryText,
-                                        unpaidAmount: c.debt,
-                                        borrowedContainers: c.gallonBalance + c.containerBalance,
-                                      );
-                                      final sent = await WaHelper.sendWhatsApp(
+                                      await sendBill(
+                                        context,
                                         phone: c.phone ?? '',
-                                        message: msg,
+                                        debt: c.debt,
+                                        message: (transfer, qris) => WaHelper.buildReminderMessage(
+                                          customerName: c.name,
+                                          serviceType: widget.mode.name,
+                                          itemsSummary: summaryText,
+                                          unpaidAmount: c.debt,
+                                          borrowedContainers: c.gallonBalance + c.containerBalance,
+                                          includeTransfer: transfer,
+                                          payByQris: qris,
+                                          address: c.address ?? '',
+                                        ),
                                       );
-                                      if (!sent && context.mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              AppLang.t(
-                                                'Nomor WA kosong atau WhatsApp tidak terpasang.',
-                                                'WhatsApp number is empty or WhatsApp is not installed.',
-                                              ),
-                                            ),
-                                          ),
-                                        );
-                                      }
                                     },
                                   ),
                                   if (c.debt > 0) ...[

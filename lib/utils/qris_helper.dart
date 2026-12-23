@@ -1,5 +1,5 @@
 /// Offline EMVCo (QRIS) helpers. Pure Dart.
-class Qris {
+class QrisHelper {
   /// Top-level tag/value pairs, or null if the text is malformed.
   static List<(String, String)>? _parse(String s) {
     final out = <(String, String)>[];

@@ -25,6 +25,10 @@ class WaHelper {
     required num unpaidAmount,
     int borrowedContainers = 0,
     String status = '',
+    bool includeTransfer = false,
+    bool payByQris = false,
+    String address = '',
+    String note = '',
   }) {
     final isEn = AppLang.isEn;
     final buffer = StringBuffer();
@@ -76,9 +80,20 @@ class WaHelper {
     }
 
     buffer.write(isEn ? '\nThank you!' : '\nTerima kasih banyak!');
-    if (unpaidAmount > 0 && ShopProfile.payment.isNotEmpty) {
-      buffer.write(
-          '\n\n${isEn ? 'Payment to' : 'Pembayaran ke'}: ${ShopProfile.payment}');
+    final online = serviceType == 'online_shop';
+    if (online && address.isNotEmpty) {
+      buffer.write('\n\n${isEn ? 'Ship to' : 'Alamat kirim'}: $address');
+    }
+    if (online && note.isNotEmpty) {
+      buffer.write('\n${isEn ? 'Courier / tracking' : 'Kurir / resi'}: $note');
+    }
+    if ((includeTransfer || online) && ShopProfile.accountNumber.isNotEmpty) {
+      buffer.write('\n\n${isEn ? 'Transfer to' : 'Transfer ke'}: '
+          '${ShopProfile.bankName} ${ShopProfile.accountNumber} '
+          'a.n. ${ShopProfile.accountHolder}');
+    }
+    if (payByQris) {
+      buffer.write('\n\n${isEn ? 'Please pay by scanning the attached QRIS.' : 'Silakan bayar dengan memindai gambar QRIS terlampir.'}');
     }
     if (ShopProfile.contact.isNotEmpty) {
       buffer.write('\n\n_${ShopProfile.contact}_');

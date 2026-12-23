@@ -5,6 +5,7 @@ import '../models/business_mode.dart';
 import '../models/customer.dart';
 import '../models/transaction.dart';
 import '../utils/app_lang.dart';
+import '../utils/billing.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/date_helper.dart';
 import '../utils/wa_helper.dart';
@@ -137,7 +138,11 @@ Future<void> showTransactionDetailSheet(
                             '${(t.note ?? '').isEmpty ? '' : ' (${t.note})'}')
                         .join('\n');
                   }
-                  final msg = WaHelper.buildReminderMessage(
+                  await sendBill(
+                    ctx,
+                    phone: customer!.phone!,
+                    debt: customer.debt,
+                    message: (transfer, qris) => WaHelper.buildReminderMessage(
                     status: tx.mode == BusinessMode.servis ? 'SELESAI' : '',
                     customerName: customer!.name,
                     serviceType: tx.mode.name,
@@ -146,16 +151,12 @@ Future<void> showTransactionDetailSheet(
                         : '${formatQuantity(tx.quantity)} ${tx.unit} ${tx.itemName}'
                         '${tx.totalPrice > 0 ? ' (${formatRupiah(tx.totalPrice)})' : ''}',
                     unpaidAmount: customer.debt,
+                    includeTransfer: transfer,
+                    payByQris: qris,
+                    address: customer.address ?? '',
+                    note: tx.note ?? '',
+                  ),
                   );
-                  final sent = await WaHelper.sendWhatsApp(phone: customer.phone!, message: msg);
-                  if (!sent && ctx.mounted) {
-                    await showDialog<void>(
-                      context: ctx,
-                      builder: (_) => AlertDialog(
-                        content: Text(AppLang.t('WhatsApp tidak dapat dibuka.', 'Could not open WhatsApp.')),
-                      ),
-                    );
-                  }
                 },
               ),
             ),

@@ -9,6 +9,7 @@ import '../models/transaction.dart';
 import '../utils/app_lang.dart';
 import '../utils/currency_formatter.dart';
 import 'preset_screen.dart';
+import '../utils/billing.dart';
 import 'qris_screen.dart';
 import '../utils/shop_profile.dart';
 
@@ -30,6 +31,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _newCustomerNameController = TextEditingController();
   final TextEditingController _newCustomerPhoneController = TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
 
   String _unit = 'galon';
   TransactionType _type = TransactionType.sale;
@@ -69,6 +71,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     _amountController.dispose();
     _newCustomerNameController.dispose();
     _newCustomerPhoneController.dispose();
+    _addressController.dispose();
     super.dispose();
   }
 
@@ -198,6 +201,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         mode: widget.mode,
         name: newName,
         phone: phone.isEmpty ? null : phone,
+        address: _addressController.text.trim().isEmpty
+            ? null
+            : _addressController.text.trim(),
       );
     }
 
@@ -339,6 +345,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           extras: extras,
           downPayment: downPayment);
       if (!mounted) return;
+      if (tx.paymentMethod == PaymentMethod.transfer && tx.totalPrice > 0) {
+        await showTransferDialog(context,
+            extras.fold(tx.totalPrice, (sum, e) => sum + e.totalPrice));
+        if (!mounted) return;
+      }
       Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;
@@ -667,6 +678,24 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   : '${AppLang.t('Jatuh tempo', 'Due')}: ${_due.toString().substring(0, 16)}'),
               onPressed: _pickDue,
             ),
+          ],
+          if (widget.mode == BusinessMode.online_shop) ...[
+            if (_isCreatingNewCustomer) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _addressController,
+                decoration: InputDecoration(
+                    labelText: AppLang.t('Alamat pembeli', 'Buyer address')),
+              ),
+            ],
+            if (isLineItem) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _noteController,
+                decoration: InputDecoration(
+                    labelText: AppLang.t('Kurir / No. Resi', 'Courier / Tracking No.')),
+              ),
+            ],
           ],
           if (isLineItem && widget.mode == BusinessMode.servis) ...[
             const SizedBox(height: 12),

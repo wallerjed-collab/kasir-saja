@@ -139,7 +139,7 @@ class _KasirMikroAppState extends State<KasirMikroApp> {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: _buildModernTheme(),
         home: ShopProfile.name.isEmpty
-            ? ProfileScreen(onDone: () => setState(() {}))
+            ? BusinessProfileScreen(onDone: () => setState(() {}))
             : mode == null
             ? OnboardingModeScreen(onModeSelected: _selectMode)
             : HomeScreen(mode: mode, onSwitchMode: _switchMode),

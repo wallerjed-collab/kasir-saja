@@ -109,6 +109,10 @@ class _ModeCard extends StatelessWidget {
           Icons.videogame_asset_outlined,
           AppLang.t('Sewa konsol, kendaraan, tenda, atau alat', 'Rent consoles, vehicles, tents or gear'),
         ),
+      BusinessMode.online_shop => (
+          Icons.local_shipping_outlined,
+          AppLang.t('Pesanan, pre-order, ongkir, dan resi', 'Orders, pre-orders, shipping and tracking'),
+        ),
     };
 
     return Card(

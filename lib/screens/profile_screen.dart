@@ -4,22 +4,24 @@ import 'package:image_picker/image_picker.dart';
 import 'package:zxing2/qrcode.dart';
 
 import '../utils/app_lang.dart';
-import '../utils/qris.dart';
+import '../utils/qris_helper.dart';
 import '../utils/shop_profile.dart';
 
-class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, required this.onDone});
+class BusinessProfileScreen extends StatefulWidget {
+  const BusinessProfileScreen({super.key, required this.onDone});
 
   final VoidCallback onDone;
 
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
+  State<BusinessProfileScreen> createState() => _BusinessProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
   final _name = TextEditingController(text: ShopProfile.name);
   final _contact = TextEditingController(text: ShopProfile.contact);
-  final _payment = TextEditingController(text: ShopProfile.payment);
+  final _bank = TextEditingController(text: ShopProfile.bankName);
+  final _account = TextEditingController(text: ShopProfile.accountNumber);
+  final _holder = TextEditingController(text: ShopProfile.accountHolder);
   final _qris = TextEditingController(text: ShopProfile.qris);
   String _error = '';
 
@@ -58,14 +60,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
           AppLang.t('Nama usaha wajib diisi.', 'Business name is required.'));
       return;
     }
-    if (qris.isNotEmpty && !Qris.isValid(qris)) {
+    if (qris.isNotEmpty && !QrisHelper.isValid(qris)) {
       setState(() => _error =
           AppLang.t('Teks QRIS tidak valid.', 'The QRIS text is not valid.'));
       return;
     }
     ShopProfile.name = name;
     ShopProfile.contact = _contact.text.trim();
-    ShopProfile.payment = _payment.text.trim();
+    ShopProfile.bankName = _bank.text.trim();
+    ShopProfile.accountNumber = _account.text.trim();
+    ShopProfile.accountHolder = _holder.text.trim();
     ShopProfile.qris = qris;
     await ShopProfile.save();
     if (mounted) widget.onDone();
@@ -88,10 +92,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _field(_name, AppLang.t('Nama Usaha *', 'Business Name *')),
           _field(_contact,
               AppLang.t('Alamat / No. HP Toko', 'Shop Address / Phone')),
-          _field(
-              _payment,
-              AppLang.t('Rekening / E-Wallet (mis. BCA 123 a.n. Budi)',
-                  'Bank / E-Wallet details')),
+          _field(_bank, AppLang.t('Nama Bank / E-Wallet', 'Bank / E-Wallet Name')),
+          _field(_account, AppLang.t('Nomor Rekening', 'Account Number')),
+          _field(_holder, AppLang.t('Atas Nama Rekening', 'Account Holder')),
           OutlinedButton.icon(
             onPressed: _pickQris,
             icon: const Icon(Icons.qr_code_scanner),

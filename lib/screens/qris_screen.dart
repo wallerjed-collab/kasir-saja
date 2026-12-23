@@ -3,7 +3,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../utils/app_lang.dart';
 import '../utils/currency_formatter.dart';
-import '../utils/qris.dart';
+import '../utils/qris_helper.dart';
 import '../utils/shop_profile.dart';
 
 /// Shows a QR with the amount locked in. Pops `true` once the cashier has
@@ -36,7 +36,7 @@ class QrisScreen extends StatelessWidget {
                   color: Colors.black)),
           Center(
             child: QrImageView(
-              data: Qris.withAmount(ShopProfile.qris, amount),
+              data: QrisHelper.withAmount(ShopProfile.qris, amount),
               size: 300,
               backgroundColor: Colors.white,
             ),
