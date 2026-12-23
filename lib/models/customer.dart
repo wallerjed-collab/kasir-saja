@@ -1,6 +1,6 @@
 import 'business_mode.dart';
 
-/// A customer of Kasir saja; mirrors the `customers` table (SPEC.md §3.2).
+/// A customer of Kasir Saja; mirrors the `customers` table (SPEC.md §3.2).
 ///
 /// Money fields ([debt]) are whole-IDR integers, never doubles
 /// (AGENTS.md §2.4).

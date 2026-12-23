@@ -30,6 +30,9 @@ class Preset {
 
   final String createdAt;
 
+  /// Optional local picture.
+  final String? imagePath;
+
   const Preset({
     this.id,
     required this.mode,
@@ -41,6 +44,7 @@ class Preset {
     this.isActive = true,
     this.sortOrder = 0,
     this.createdAt = '',
+    this.imagePath,
   });
 
   factory Preset.fromMap(Map<String, dynamic> map) {
@@ -55,6 +59,7 @@ class Preset {
       isActive: ((map['is_active'] as int?) ?? 1) == 1,
       sortOrder: (map['sort_order'] as int?) ?? 0,
       createdAt: (map['created_at'] as String?) ?? '',
+      imagePath: map['image_path'] as String?,
     );
   }
 
@@ -69,6 +74,7 @@ class Preset {
       'default_qty': defaultQty,
       'is_active': isActive ? 1 : 0,
       'sort_order': sortOrder,
+      'image_path': imagePath,
     };
     if (id != null) map['id'] = id;
     if (createdAt.isNotEmpty) map['created_at'] = createdAt;
@@ -95,6 +101,7 @@ class Preset {
       isActive: isActive ?? this.isActive,
       sortOrder: sortOrder ?? this.sortOrder,
       createdAt: createdAt,
+      imagePath: imagePath,
     );
   }
 

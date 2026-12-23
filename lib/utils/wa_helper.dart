@@ -35,9 +35,21 @@ class WaHelper {
     if (ShopProfile.name.isNotEmpty) {
       buffer.writeln('*${ShopProfile.name}*\n');
     }
-    buffer.writeln(isEn ? 'Hello *$customerName*,' : 'Halo Kak *$customerName*,');
+    final school = serviceType == 'sekolah';
+    if (school) {
+      final grade = address.isEmpty ? '' : ' ($address)';
+      buffer.writeln(isEn
+          ? 'Dear Parent/Guardian of *$customerName*$grade,'
+          : 'Yth. Bapak/Ibu Wali dari *$customerName*$grade,');
+    } else {
+      buffer.writeln(isEn ? 'Hello *$customerName*,' : 'Halo Kak *$customerName*,');
+    }
 
-    if (serviceType.toLowerCase().contains('laundry') &&
+    if (school) {
+      buffer.writeln(isEn
+          ? 'School fee details: $itemsSummary'
+          : 'Berikut rincian administrasi sekolah: $itemsSummary');
+    } else if (serviceType.toLowerCase().contains('laundry') &&
         status.toUpperCase() == 'SELESAI') {
       buffer.writeln(
         isEn

@@ -11,6 +11,7 @@ import '../models/customer.dart';
 import '../models/preset.dart';
 import '../models/transaction.dart';
 import '../utils/app_lang.dart';
+import '../utils/currency_formatter.dart';
 
 /// Thrown when a repayment or container return exceeds the current balance.
 class BalanceException implements Exception {
@@ -41,6 +42,27 @@ class RentalLot {
   String get label => due == null
       ? '$item x$count'
       : '$item x$count (${AppLang.t('kembali', 'due')} ${due!.substring(0, 16)})';
+}
+
+/// One printed receipt.
+class Receipt {
+  Receipt(this.rows, this.customer, this.downPayment);
+  final List<Transaction> rows;
+  final Customer? customer;
+  final int downPayment;
+
+  String get number => rows.first.invoiceNo ?? '-';
+  String get date => rows.first.createdAt;
+  int get total => rows.fold(0, (sum, t) => sum + t.totalPrice);
+  PaymentMethod? get paymentMethod => rows.first.paymentMethod;
+  bool get isCredit => rows.first.unpaidAmount > 0;
+  String get method => isCredit
+      ? AppLang.t('Kasbon', 'Credit')
+      : switch (paymentMethod) {
+          PaymentMethod.qris => 'QRIS',
+          PaymentMethod.transfer => 'Transfer',
+          _ => AppLang.t('Tunai', 'Cash'),
+        };
 }
 
 /// Aggregated figures for one day in one mode (home screen summary).
@@ -80,7 +102,7 @@ class DailySummary {
   final int serviceCount;
 }
 
-/// SQLite data layer for Kasir saja (SPEC.md §3).
+/// SQLite data layer for Kasir Saja (SPEC.md §3).
 ///
 /// Responsibilities:
 /// - open/migrate the database and enable foreign keys;
@@ -100,7 +122,7 @@ class DatabaseHelper {
 
   /// Bump this (and write an [DatabaseHelper._onUpgrade] branch) on every
   /// schema change (AGENTS.md §2.3).
-  static const int _databaseVersion = 6;
+  static const int _databaseVersion = 8;
 
   Database? _database;
 
@@ -155,53 +177,93 @@ class DatabaseHelper {
     }
   }
 
-  /// Default presets for the newer modes, only where a mode has none yet.
-  /// Prices start at 0 so each owner sets their own.
-  Future<void> _seedNewModePresets(Database db) async {
+  /// Default presets at price 0. A mode where the owner has priced anything
+  /// is left untouched; unpriced defaults are replaced.
+  Future<void> _seedPresets(Database db) async {
     const seeds = <String, List<(String, String, double)>>{
+      'katering': [
+        ('Paket Nasi + Lauk', 'porsi', 1),
+        ('Nasi Box Acara', 'box', 1),
+        ('Paket Katering Mingguan', 'hari', 7),
+        ('DP Pesanan Katering', 'paket', 1),
+        ('Minuman / Es Teh', 'porsi', 1),
+      ],
+      'coffee_shop': [
+        ('Kopi Susu Gula Aren', 'cup', 1),
+        ('Americano / Espresso', 'cup', 1),
+        ('Non-Coffee / Matcha / Coklat', 'cup', 1),
+        ('Snack / Kentang / Roti Bakar', 'porsi', 1),
+        ('Kopi Botolan 1 Liter', 'botol', 1),
+      ],
+      'galon': [
+        ('Isi Ulang Galon RO/Mineral', 'galon', 1),
+        ('Galon Bermerek / Aqua', 'galon', 1),
+        ('Gas LPG 3 kg', 'tabung', 1),
+        ('Gas LPG 12 kg', 'tabung', 1),
+      ],
       'warung': [
         ('Beras 1 kg', 'kg', 1),
-        ('Telur 1 kg', 'kg', 1),
-        ('Minyak Goreng 1 liter', 'liter', 1),
-        ('Kopi/Sachet 1 renceng', 'renceng', 1),
+        ('Telur Ayam 1 kg', 'kg', 1),
+        ('Minyak Goreng 1 Liter', 'liter', 1),
+        ('Kopi / Mie Instan', 'renceng', 1),
         ('Pulsa / Token Listrik', 'pcs', 1),
-      ],
-      'servis': [
-        ('Ganti Oli & Servis Ringan', 'servis', 1),
-        ('Cuci / Servis AC', 'unit', 1),
-        ('Ganti Sparepart', 'pcs', 1),
-        ('Pengecekan Unit', 'servis', 1),
-      ],
-      'pangkas': [
-        ('Potong Dewasa', 'kepala', 1),
-        ('Potong Anak', 'kepala', 1),
-        ('Cukur Jenggot', 'paket', 1),
-        ('Creambath / Vitamin', 'paket', 1),
-      ],
-      'steam': [
-        ('Cuci Motor Kecil', 'unit', 1),
-        ('Cuci Motor Besar', 'unit', 1),
-        ('Cuci Mobil Kecil', 'unit', 1),
-        ('Cuci SUV + Vakum', 'unit', 1),
-        ('Paket Cuci Salju & Semir Ban', 'paket', 1),
-      ],
-      'rental': [
-        ('Sewa Per Jam', 'jam', 1),
-        ('Sewa 12 Jam', 'jam', 12),
-        ('Sewa Harian', 'hari', 1),
-        ('Paket Mingguan', 'hari', 7),
       ],
       'online_shop': [
         ('Produk Satuan', 'pcs', 1),
-        ('Paket Bundling', 'paket', 1),
-        ('Pre-Order (PO)', 'pcs', 1),
+        ('Paket Bundling Hemat', 'paket', 1),
+        ('Pre-Order / DP Barang', 'pcs', 1),
         ('Ongkos Kirim / Ekspedisi', 'paket', 1),
+        ('Paket COD Kurir', 'paket', 1),
+      ],
+      'laundry': [
+        ('Cuci Komplit Reguler', 'kg', 1),
+        ('Cuci Kilat / Ekspres', 'kg', 1),
+        ('Setrika Saja', 'kg', 1),
+        ('Cuci Bedcover / Selimut', 'pcs', 1),
+        ('Cuci Sepatu / Helm', 'pasang', 1),
+      ],
+      'rental': [
+        ('Sewa Kos Bulanan', 'bulan', 1),
+        ('Sewa Kontrakan Bulanan', 'bulan', 1),
+        ('Iuran Listrik / Air / WiFi Kos', 'bulan', 1),
+        ('Sewa Motor / Mobil Harian', 'hari', 1),
+        ('Rental PS / Alat Per Jam', 'jam', 1),
+      ],
+      'servis': [
+        ('Servis Ringan & Ganti Oli', 'servis', 1),
+        ('Cuci & Servis AC', 'unit', 1),
+        ('Ganti Sparepart / Komponen', 'pcs', 1),
+        ('Jasa Pengecekan / Diagnosa', 'servis', 1),
+      ],
+      'pangkas': [
+        ('Potong Rambut Dewasa', 'kepala', 1),
+        ('Potong Rambut Anak', 'kepala', 1),
+        ('Cukur Jenggot & Kumis', 'kepala', 1),
+        ('Creambath / Vitamin Rambut', 'paket', 1),
+      ],
+      'steam': [
+        ('Cuci Motor Kecil', 'unit', 1),
+        ('Cuci Motor Besar / Sport', 'unit', 1),
+        ('Cuci Mobil Kecil / City Car', 'unit', 1),
+        ('Cuci Mobil SUV + Vakum', 'unit', 1),
+        ('Cuci Salju', 'paket', 1),
+        ('Semir Ban', 'paket', 1),
+      ],
+      'sekolah': [
+        ('SPP / Syahriah Bulanan', 'bulan', 1),
+        ('Uang Buku Paket / LKS', 'paket', 1),
+        ('Seragam Sekolah & Atribut', 'stel', 1),
+        ('Uang Daftar Ulang / PPDB', 'paket', 1),
+        ('Uang Ujian / Kegiatan Siswa', 'kali', 1),
       ],
     };
     for (final entry in seeds.entries) {
-      final existing = await db.query('presets',
-          where: 'mode = ?', whereArgs: [entry.key], limit: 1);
-      if (existing.isNotEmpty) continue;
+      final priced = await db.query('presets',
+          where: 'mode = ? AND unit_price > 0',
+          whereArgs: [entry.key],
+          limit: 1);
+      if (priced.isNotEmpty) continue;
+      await db.delete('presets', where: 'mode = ?', whereArgs: [entry.key]);
       var order = 1;
       for (final (name, unit, qty) in entry.value) {
         await db.insert('presets', {
@@ -217,83 +279,48 @@ class DatabaseHelper {
     }
   }
 
-  /// Keeps a copy of the old database file before it is migrated.
-  Future<void> _backupBeforeUpgrade(String path) async {
-    try {
-      if (!await databaseExists(path)) return;
-      final old = await openReadOnlyDatabase(path);
-      final version = await old.getVersion();
-      await old.close();
-      if (version < _databaseVersion) {
-        await File(path).copy('$path.v$version.bak');
-      }
-    } catch (_) {
-      // The migration itself is transactional, so a failed copy is not fatal.
-    }
+  static const String _invoiceTable =
+      'CREATE TABLE invoice_seq (day TEXT PRIMARY KEY, seq INTEGER NOT NULL)';
+
+  /// Next receipt number of the day; numbers are never reused.
+  Future<String> _nextInvoice(DatabaseExecutor txn) async {
+    final day = _formatDateTime(DateTime.now())
+        .substring(0, 10)
+        .replaceAll('-', '');
+    await txn.rawInsert(
+        'INSERT OR IGNORE INTO invoice_seq (day, seq) VALUES (?, 0)', [day]);
+    await txn.rawUpdate(
+        'UPDATE invoice_seq SET seq = seq + 1 WHERE day = ?', [day]);
+    final rows = await txn
+        .query('invoice_seq', where: 'day = ?', whereArgs: [day]);
+    return 'INV-$day-${'${rows.first['seq']}'.padLeft(3, '0')}';
   }
 
-  /// Unreturned rental units per customer and item. Returns consume the
-  /// oldest loan first; returns with an unknown name apply to any item.
-  Future<Map<int, List<RentalLot>>> getRentalLots() async {
+  /// Every row saved together with transaction [id].
+  Future<Receipt> getReceipt(int id) async {
     final db = await database;
-    final rows = await db.query('transactions',
-        where: 'mode = ? AND customer_id IS NOT NULL AND type IN (?, ?)',
-        whereArgs: [
-          BusinessMode.rental.name,
-          TransactionType.containerIn.value,
-          TransactionType.containerOut.value,
-        ],
-        orderBy: 'created_at, id');
-    final byCustomer = <int, List<Transaction>>{};
-    for (final row in rows) {
-      final t = Transaction.fromMap(row);
-      byCustomer.putIfAbsent(t.customerId!, () => []).add(t);
-    }
-    String key(String s) => s.trim().toLowerCase();
-    return byCustomer.map((id, list) {
-      final loans = list
-          .where((t) => t.type == TransactionType.containerIn)
-          .map((t) => RentalLot(t.itemName, t.quantity.round(), t.dueAt))
-          .toList();
-      final returned = <String, int>{};
-      for (final t in list.where((t) => t.type == TransactionType.containerOut)) {
-        returned.update(key(t.itemName), (v) => v + t.quantity.round(),
-            ifAbsent: () => t.quantity.round());
-      }
-      int consume(RentalLot lot, int amount) {
-        final used = amount < lot.count ? amount : lot.count;
-        lot.count -= used;
-        return amount - used;
-      }
-
-      var unmatched = 0;
-      returned.forEach((name, amount) {
-        var left = amount;
-        for (final lot in loans.where((l) => key(l.item) == name)) {
-          if (left > 0) left = consume(lot, left);
-        }
-        unmatched += left;
-      });
-      for (final lot in loans) {
-        if (unmatched > 0) unmatched = consume(lot, unmatched);
-      }
-
-      // Merge lots of the same item, keeping the earliest deadline.
-      final merged = <String, RentalLot>{};
-      for (final lot in loans.where((l) => l.count > 0)) {
-        final m = merged[key(lot.item)];
-        if (m == null) {
-          merged[key(lot.item)] = lot;
-        } else {
-          m.count += lot.count;
-          final due = lot.due;
-          if (due != null && (m.due == null || due.compareTo(m.due!) < 0)) {
-            m.due = due;
-          }
-        }
-      }
-      return MapEntry(id, merged.values.toList());
-    });
+    final first = Transaction.fromMap(
+        (await db.query('transactions', where: 'id = ?', whereArgs: [id]))
+            .first);
+    final all = first.invoiceNo == null
+        ? [first]
+        : (await db.query('transactions',
+                where: 'invoice_no = ?',
+                whereArgs: [first.invoiceNo],
+                orderBy: 'id'))
+            .map(Transaction.fromMap)
+            .toList();
+    final customers = first.customerId == null
+        ? const <Map<String, Object?>>[]
+        : await db.query('customers',
+            where: 'id = ?', whereArgs: [first.customerId]);
+    return Receipt(
+      all.where((t) => t.type != TransactionType.repayment).toList(),
+      customers.isEmpty ? null : Customer.fromMap(customers.first),
+      all
+          .where((t) => t.type == TransactionType.repayment)
+          .fold(0, (sum, t) => sum + t.totalPrice),
+    );
   }
 
   static const String _changeLogTable = '''
@@ -346,6 +373,7 @@ class DatabaseHelper {
         payment_method TEXT    CHECK (payment_method IN ('tunai', 'qris', 'transfer')),
         note           TEXT,
         due_at         TEXT,
+        invoice_no     TEXT,
         created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
       )
     ''');
@@ -360,6 +388,7 @@ class DatabaseHelper {
         unit_price  INTEGER NOT NULL,
         default_qty REAL    NOT NULL DEFAULT 1,
         is_active   INTEGER NOT NULL DEFAULT 1,
+        image_path TEXT,
         sort_order  INTEGER NOT NULL DEFAULT 0,
         created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
       )
@@ -374,21 +403,11 @@ class DatabaseHelper {
     batch.execute(
         'CREATE INDEX idx_presets_mode ON presets (mode, sort_order)');
 
-    // Default price presets (SPEC.md §3.6), inserted once on first install.
-    batch.execute('''
-      INSERT INTO presets (mode, name, item_name, unit, unit_price, default_qty, sort_order) VALUES
-        ('galon',    'Galon 19L Isi Ulang', 'Air Galon 19L',        'galon',  6000,  1,  1),
-        ('galon',    'Gas 3 kg',            'Gas 3kg',              'tabung', 20000, 1,  2),
-        ('laundry',  'Laundry Reguler',     'Jasa Laundry Reguler', 'kg',     8000,  1,  1),
-        ('laundry',  'Laundry Ekspres',     'Jasa Laundry Ekspres', 'kg',     12000, 1, 2),
-        ('katering', 'Paket Nasi + Lauk',   'Paket Nasi+Lauk',      'porsi', 15000,  1,  1),
-        ('katering', 'Nasi Box Harian',     'Nasi Box',             'porsi', 12000, 10, 2)
-    ''');
-
     batch.execute(_changeLogTable);
+    batch.execute(_invoiceTable);
 
     await batch.commit(noResult: true);
-    await _seedNewModePresets(db);
+    await _seedPresets(db);
   }
 
   /// Additive migrations only (AGENTS.md §2.3). Version 1 has nothing to
@@ -409,24 +428,15 @@ class DatabaseHelper {
     }
     if (oldVersion < 4) {
       await _dropModeChecks(db);
-      await _seedNewModePresets(db);
     }
     if (oldVersion < 5) {
       await db.execute('ALTER TABLE transactions ADD COLUMN due_at TEXT');
     }
-    if (oldVersion < 6) {
-      // Rename only presets the owner never priced, then add online_shop.
-      for (final (from, to) in [
-        ('Servis AC / Cuci AC', 'Cuci / Servis AC'),
-        ('Pengecekan / Diagnosa', 'Pengecekan Unit'),
-        ('Cukur Jenggot / Kumis', 'Cukur Jenggot'),
-        ('Creambath / Vitamin Rambut', 'Creambath / Vitamin'),
-      ]) {
-        await db.update('presets', {'name': to, 'item_name': to},
-            where: 'name = ? AND item_name = ? AND unit_price = 0',
-            whereArgs: [from, from]);
-      }
-      await _seedNewModePresets(db);
+    if (oldVersion < 7) await _seedPresets(db);
+    if (oldVersion < 8) {
+      await db.execute('ALTER TABLE transactions ADD COLUMN invoice_no TEXT');
+      await db.execute('ALTER TABLE presets ADD COLUMN image_path TEXT');
+      await db.execute(_invoiceTable);
     }
   }
 
@@ -598,11 +608,17 @@ class DatabaseHelper {
 
       // Rows saved together share one timestamp so a receipt can group them.
       final now = _formatDateTime(DateTime.now());
+      final invoice = tx.type == TransactionType.sale ||
+              tx.type == TransactionType.credit ||
+              tx.type == TransactionType.containerIn
+          ? await _nextInvoice(txn)
+          : null;
       Future<int> add(Transaction row) => txn.insert(
           'transactions',
           row.toMap()
             ..['customer_id'] = customerId
-            ..['created_at'] = now);
+            ..['created_at'] = now
+            ..['invoice_no'] = invoice);
 
       final id = await add(tx);
       var extraDebt = 0;
@@ -873,7 +889,7 @@ class DatabaseHelper {
             where: 'id = ?', whereArgs: [old.customerId]);
       }
       String describe(Transaction t) =>
-          '${t.type.label}: ${t.itemName}, ${t.quantity} ${t.unit}, Rp ${t.totalPrice}'
+          '${t.type.label}: ${t.itemName}, ${t.quantity} ${t.unit}, ${formatRupiah(t.totalPrice)}'
           '${t.dueAt == null ? '' : ', ${AppLang.t('tempo', 'due')} ${t.dueAt}'}';
       await txn.insert('change_log', {
         'mode': old.mode.name,

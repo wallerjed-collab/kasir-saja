@@ -9,7 +9,6 @@ import 'package:share_plus/share_plus.dart';
 
 import '../screens/qris_screen.dart';
 import 'app_lang.dart';
-import 'currency_formatter.dart';
 import 'qris_helper.dart';
 import 'shop_profile.dart';
 import 'wa_helper.dart';
@@ -18,49 +17,6 @@ Future<void> _notice(BuildContext context, String text) => showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(content: Text(text)),
     );
-
-/// Payment card shown after a transfer sale is saved.
-Future<void> showTransferDialog(BuildContext context, int amount) {
-  final ready = ShopProfile.accountNumber.isNotEmpty;
-  return showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (ctx) => AlertDialog(
-      title: Text(AppLang.t('Pembayaran Transfer', 'Bank Transfer')),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (ready) ...[
-            Text(ShopProfile.bankName),
-            SelectableText(ShopProfile.accountNumber,
-                style:
-                    const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-            TextButton.icon(
-              icon: const Icon(Icons.copy),
-              label: Text(AppLang.t('Salin Nomor', 'Copy Number')),
-              onPressed: () => Clipboard.setData(
-                  ClipboardData(text: ShopProfile.accountNumber)),
-            ),
-            Text('${AppLang.t('Atas nama', 'Account name')}: ${ShopProfile.accountHolder}'),
-          ] else
-            Text(AppLang.t('Isi rekening di Profil Usaha.',
-                'Add your account in the Business Profile.')),
-          const SizedBox(height: 12),
-          Text('Total: ${formatRupiah(amount)}',
-              style:
-                  const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx),
-          child: Text(AppLang.t('Selesai', 'Done')),
-        ),
-      ],
-    ),
-  );
-}
 
 /// PNG of the locked-amount QR on a white background.
 Future<Uint8List> _qrPng(String data) async {

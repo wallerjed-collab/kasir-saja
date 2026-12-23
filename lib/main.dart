@@ -9,7 +9,6 @@ import 'models/business_mode.dart';
 import 'screens/add_transaction_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding_mode_screen.dart';
-import 'screens/profile_screen.dart';
 import 'utils/app_lang.dart';
 import 'utils/shop_profile.dart';
 
@@ -17,7 +16,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('id_ID', null);
   Intl.defaultLocale = 'id_ID';
-  await ShopProfile.load();
+  await ShopProfile.init(BusinessMode.values.map((m) => m.name));
   runApp(const KasirMikroApp());
 }
 
@@ -31,8 +30,13 @@ class KasirMikroApp extends StatefulWidget {
 class _KasirMikroAppState extends State<KasirMikroApp> {
   BusinessMode? _activeMode;
 
-  void _selectMode(BusinessMode mode) => setState(() => _activeMode = mode);
-  void _switchMode() => setState(() => _activeMode = null);
+  bool _choosing = false;
+
+  void _selectMode(BusinessMode mode) => setState(() {
+        _activeMode = mode;
+        _choosing = false;
+      });
+  void _switchMode() => setState(() => _choosing = true);
 
   Route<dynamic>? _onGenerateRoute(RouteSettings settings) {
     if (settings.name == '/add-transaction' && settings.arguments is BusinessMode) {
@@ -134,16 +138,15 @@ class _KasirMikroAppState extends State<KasirMikroApp> {
     return ValueListenableBuilder<String>(
       valueListenable: AppLang.current,
       builder: (context, lang, _) => MaterialApp(
-        title: 'Kasir saja',
+        title: 'Kasir Saja',
         debugShowCheckedModeBanner: false,
         locale: Locale(lang),
         supportedLocales: const [Locale('id'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: _buildModernTheme(),
-        home: ShopProfile.name.isEmpty
-            ? BusinessProfileScreen(onDone: () => setState(() {}))
-            : mode == null
-            ? OnboardingModeScreen(onModeSelected: _selectMode)
+        home: mode == null || _choosing
+            ? OnboardingModeScreen(
+                onModeSelected: _selectMode, activeMode: mode)
             : HomeScreen(mode: mode, onSwitchMode: _switchMode),
         onGenerateRoute: _onGenerateRoute,
       ),

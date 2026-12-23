@@ -1,5 +1,7 @@
 // The Material deprecation notices from newer Flutter are not actionable yet.
 // ignore_for_file: deprecated_member_use
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -11,9 +13,8 @@ import '../models/transaction.dart';
 import '../utils/app_lang.dart';
 import '../utils/currency_formatter.dart';
 import 'preset_screen.dart';
-import '../utils/billing.dart';
-import 'qris_screen.dart';
-import '../utils/shop_profile.dart';
+import 'receipt_screen.dart';
+import '../utils/preset_names.dart';
 
 class AddTransactionScreen extends StatefulWidget {
   const AddTransactionScreen({super.key, required this.mode});
@@ -104,7 +105,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   void _applyPreset(Preset preset) {
     setState(() {
-      _nameController.text = preset.itemName;
+      _nameController.text = presetName(preset.itemName);
       _unit = preset.unit;
       _priceController.text =
           preset.unitPrice > 0 ? '${preset.unitPrice}' : '';
@@ -171,13 +172,63 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   bool _isAddon(Preset p) =>
       widget.mode == BusinessMode.steam && p.unit == 'paket';
 
-  int get _partPrice => widget.mode == BusinessMode.servis
+  String _serve = '';
+  String _temperature = '';
+
+  bool get _allowsDp => const {
+        BusinessMode.rental,
+        BusinessMode.online_shop,
+        BusinessMode.katering,
+        BusinessMode.sekolah,
+      }.contains(widget.mode);
+
+  int get _partPrice => widget.mode == BusinessMode.servis ||
+          widget.mode == BusinessMode.online_shop
       ? int.tryParse(_partPriceController.text) ?? 0
       : 0;
 
   int get _extrasTotal => _presets
       .where((p) => _addons.contains(p.id))
       .fold(_partPrice, (sum, p) => sum + p.unitPrice);
+
+  Widget _tile(Preset preset) {
+    final image = preset.imagePath;
+    const placeholder = Center(child: Icon(Icons.inventory_2_outlined));
+    return SizedBox(
+      width: 112,
+      height: 150,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _applyPreset(preset),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: ColoredBox(
+                  color: Colors.white,
+                  child: image == null
+                      ? placeholder
+                      : Image.file(File(image),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => placeholder),
+                ),
+              ),
+            ),
+            Text(presetName(preset.itemName),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12)),
+            FittedBox(
+              child: Text(formatRupiah(preset.unitPrice),
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _choice(String label, bool selected, VoidCallback onTap) =>
       ChoiceChip(label: Text(label), selected: selected, onSelected: (_) => onTap());
@@ -250,14 +301,25 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     final Transaction tx;
     final extras = <Transaction>[];
     var downPayment = 0;
-    final note = _noteController.text.trim();
+    final note = [
+      if (widget.mode == BusinessMode.online_shop &&
+          _type == TransactionType.credit)
+        'COD / ${AppLang.t('Belum bayar', 'Unpaid')}',
+      _serve,
+      _temperature,
+      _noteController.text.trim(),
+    ].where((s) => s.isNotEmpty).join(', ');
     switch (_type) {
       case TransactionType.sale:
       case TransactionType.credit:
         final qty = _quantity;
         final price = _unitPrice;
-        if (qty <= 0 || price <= 0) {
-          _showError(AppLang.t('Jumlah dan harga satuan harus lebih dari 0.', 'Quantity and unit price must be greater than 0.'));
+        if (qty <= 0) {
+          _showError(AppLang.t('Jumlah harus lebih dari 0.', 'Quantity must be greater than 0.'));
+          return;
+        }
+        if (price < 1000) {
+          _showError(AppLang.t('Minimal harga satuan adalah Rp 1.000,00', 'Minimum unit price is Rp 1.000,00'));
           return;
         }
         tx = Transaction(
@@ -287,10 +349,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         }
         if (_partPrice > 0) {
           final part = _partNameController.text.trim();
-          extras.add(extra(part.isEmpty ? 'Sparepart' : part, 'pcs', _partPrice));
+          final fallback = widget.mode == BusinessMode.online_shop
+              ? AppLang.t('Ongkos kirim', 'Shipping fee')
+              : 'Sparepart';
+          extras.add(extra(part.isEmpty ? fallback : part, 'pcs', _partPrice));
         }
-        if (widget.mode == BusinessMode.rental &&
-            _type == TransactionType.credit) {
+        if (_allowsDp && _type == TransactionType.credit) {
           downPayment = int.tryParse(_dpController.text) ?? 0;
           if (downPayment >= tx.totalPrice) {
             _showError(AppLang.t('DP harus lebih kecil dari total. Bila dibayar penuh, pilih Lunas.', 'Down payment must be below the total. If paid in full, choose Paid.'));
@@ -342,14 +406,18 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
     setState(() => _saving = true);
     try {
-      await DatabaseHelper.instance.insertTransaction(tx,
+      final id = await DatabaseHelper.instance.insertTransaction(tx,
           newCustomer: newCustomer,
           extras: extras,
           downPayment: downPayment);
       if (!mounted) return;
-      if (tx.paymentMethod == PaymentMethod.transfer && tx.totalPrice > 0) {
-        await showTransferDialog(context,
-            extras.fold(tx.totalPrice, (sum, e) => sum + e.totalPrice));
+      if (tx.type == TransactionType.sale ||
+          tx.type == TransactionType.credit ||
+          tx.type == TransactionType.containerIn) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => ReceiptScreen(txId: id)),
+        );
         if (!mounted) return;
       }
       Navigator.pop(context, true);
@@ -376,7 +444,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           '${AppLang.t('Tambah Transaksi', 'Add Transaction')} • ${widget.mode.label}',
         ),
       ),
-      body: ListView(
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
           Row(
@@ -407,15 +479,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             runSpacing: 8,
             children: [
               for (final preset in _presets.where((p) => !_isAddon(p)))
-                ActionChip(
-                  label: Text(
-                    '${preset.itemName} (${formatRupiah(preset.unitPrice)})',
-                  ),
-                  onPressed: () => _applyPreset(preset),
-                ),
+                _tile(preset),
               for (final preset in _presets.where(_isAddon))
                 FilterChip(
-                  label: Text('+ ${preset.itemName} (${formatRupiah(preset.unitPrice)})'),
+                  label: Text('+ ${presetName(preset.itemName)} (${formatRupiah(preset.unitPrice)})'),
                   selected: _addons.contains(preset.id),
                   onSelected: preset.unitPrice == 0
                       ? null
@@ -455,7 +522,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                     _choice(AppLang.t('Lunas', 'Paid'),
                         _type == TransactionType.sale,
                         () => _changeType(TransactionType.sale)),
-                    _choice(AppLang.t('Kasbon', 'Credit'),
+                    _choice(widget.mode == BusinessMode.online_shop
+                        ? AppLang.t('COD / Belum Bayar', 'COD / Unpaid')
+                        : AppLang.t('Kasbon', 'Credit'),
                         _type == TransactionType.credit,
                         () => _changeType(TransactionType.credit)),
                   ]
@@ -474,7 +543,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             initialValue: _customerId,
             decoration: InputDecoration(
               labelText: _needsCustomer
-                  ? AppLang.t('Pelanggan *', 'Customer *')
+                  ? widget.mode == BusinessMode.sekolah
+                  ? AppLang.t('Siswa *', 'Student *')
+                  : AppLang.t('Pelanggan *', 'Customer *')
                   : AppLang.t('Pelanggan (opsional)', 'Customer (optional)'),
               border: const OutlineInputBorder(),
             ),
@@ -510,7 +581,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               controller: _newCustomerNameController,
               textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(
-                labelText: AppLang.t('Nama Pelanggan Baru *', 'New Customer Name *'),
+                labelText: widget.mode == BusinessMode.sekolah
+                    ? AppLang.t('Nama Siswa Baru *', 'New Student Name *')
+                    : AppLang.t('Nama Pelanggan Baru *', 'New Customer Name *'),
                 hintText: AppLang.t('Contoh: Bu Sari Blok B2', 'e.g. Mrs. Sari'),
                 prefixIcon: const Icon(Icons.person_add_alt_1),
                 border: const OutlineInputBorder(),
@@ -681,21 +754,58 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               onPressed: _pickDue,
             ),
           ],
+          if (_isCreatingNewCustomer &&
+              (widget.mode == BusinessMode.online_shop ||
+                  widget.mode == BusinessMode.sekolah)) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _addressController,
+              decoration: InputDecoration(
+                  labelText: widget.mode == BusinessMode.sekolah
+                      ? AppLang.t('Kelas', 'Class')
+                      : AppLang.t('Alamat pembeli', 'Buyer address')),
+            ),
+          ],
+          if (isLineItem &&
+              (widget.mode == BusinessMode.katering ||
+                  widget.mode == BusinessMode.coffee_shop)) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final v in [
+                  AppLang.t('Makan di Tempat', 'Dine-in'),
+                  AppLang.t('Bungkus', 'Takeaway'),
+                ])
+                  _choice(v, _serve == v,
+                      () => setState(() => _serve = _serve == v ? '' : v)),
+                if (widget.mode == BusinessMode.coffee_shop)
+                  for (final v in ['Hot', 'Ice'])
+                    _choice(
+                        v,
+                        _temperature == v,
+                        () => setState(() =>
+                            _temperature = _temperature == v ? '' : v)),
+              ],
+            ),
+          ],
           if (widget.mode == BusinessMode.online_shop) ...[
-            if (_isCreatingNewCustomer) ...[
-              const SizedBox(height: 12),
-              TextField(
-                controller: _addressController,
-                decoration: InputDecoration(
-                    labelText: AppLang.t('Alamat pembeli', 'Buyer address')),
-              ),
-            ],
             if (isLineItem) ...[
               const SizedBox(height: 12),
               TextField(
                 controller: _noteController,
                 decoration: InputDecoration(
                     labelText: AppLang.t('Kurir / No. Resi', 'Courier / Tracking No.')),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _partPriceController,
+                onChanged: (_) => setState(() {}),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                    labelText: AppLang.t('Ongkos kirim', 'Shipping fee'),
+                    prefixText: 'Rp '),
               ),
             ],
           ],
@@ -723,8 +833,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   prefixText: 'Rp '),
             ),
           ],
-          if (_type == TransactionType.credit &&
-              widget.mode == BusinessMode.rental) ...[
+          if (_type == TransactionType.credit && _allowsDp) ...[
             const SizedBox(height: 12),
             TextField(
               controller: _dpController,
@@ -767,27 +876,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ],
-          if (_type == TransactionType.sale && ShopProfile.qris.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.qr_code),
-              label: Text(AppLang.t('Bayar QRIS', 'Pay with QRIS')),
-              onPressed: _saving
-                  ? null
-                  : () async {
-                      final amount =
-                          (_quantity * _unitPrice).round() + _extrasTotal;
-                      if (_nameController.text.trim().isEmpty || amount <= 0) {
-                        _showError(AppLang.t('Isi item dan harga dulu.', 'Enter the item and price first.'));
-                        return;
-                      }
-                      if (await QrisScreen.show(context, amount) && mounted) {
-                        setState(() => _paymentMethod = PaymentMethod.qris);
-                        await _save();
-                      }
-                    },
-            ),
-          ],
           const SizedBox(height: 20),
           FilledButton.icon(
             onPressed: _saving ? null : _save,
@@ -799,6 +887,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             ),
           ),
         ],
+      ),
+      ),
       ),
     );
   }

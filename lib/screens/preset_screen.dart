@@ -8,6 +8,8 @@ import '../models/business_mode.dart';
 import '../models/preset.dart';
 import '../utils/app_lang.dart';
 import '../utils/currency_formatter.dart';
+import '../utils/preset_names.dart';
+import '../utils/local_image.dart';
 
 class PresetScreen extends StatefulWidget {
   const PresetScreen({super.key, required this.mode});
@@ -39,6 +41,7 @@ class _PresetScreenState extends State<PresetScreen> {
         text: formatQuantity(preset?.defaultQty ?? 1));
     var unit = preset?.unit ?? widget.mode.defaultUnit;
     var error = '';
+    var image = preset?.imagePath;
 
     final result = await showDialog<Preset>(
       context: context,
@@ -84,6 +87,18 @@ class _PresetScreenState extends State<PresetScreen> {
                 ],
                 onChanged: (v) => unit = v ?? unit,
               ),
+              TextButton.icon(
+                icon: const Icon(Icons.image_outlined),
+                label: Text(image == null
+                    ? AppLang.t('Unggah Gambar', 'Upload Picture')
+                    : AppLang.t('Gambar terpilih, ganti', 'Picture set, change')),
+                onPressed: () async {
+                  final path = await pickLocalImage('preset', 256);
+                  if (path != null && ctx.mounted) {
+                    setLocal(() => image = path);
+                  }
+                },
+              ),
               if (error.isNotEmpty)
                 Text(error, style: const TextStyle(color: Colors.red)),
             ],
@@ -98,10 +113,10 @@ class _PresetScreenState extends State<PresetScreen> {
                 final n = name.text.trim();
                 final p = int.tryParse(price.text) ?? 0;
                 final q = double.tryParse(qty.text.replaceAll(',', '.')) ?? 0;
-                if (n.isEmpty || p <= 0 || q <= 0) {
+                if (n.isEmpty || p < 1000 || q <= 0) {
                   setLocal(() => error = AppLang.t(
-                      'Isi nama, harga, dan jumlah lebih dari 0.',
-                      'Enter a name, price and quantity above 0.'));
+                      'Isi nama dan jumlah. Minimal harga satuan adalah Rp 1.000,00.',
+                      'Enter a name and quantity. Minimum unit price is Rp 1.000,00.'));
                   return;
                 }
                 Navigator.pop(
@@ -113,6 +128,7 @@ class _PresetScreenState extends State<PresetScreen> {
                     itemName: n,
                     unit: unit,
                     unitPrice: p,
+                    imagePath: image,
                     defaultQty: q,
                     sortOrder: preset?.sortOrder ??
                         (_presets.isEmpty ? 1 : _presets.last.sortOrder + 1),
@@ -172,7 +188,7 @@ class _PresetScreenState extends State<PresetScreen> {
         children: [
           for (final p in _presets)
             ListTile(
-              title: Text(p.itemName),
+              title: Text(presetName(p.itemName)),
               subtitle: Text(
                   '${formatRupiah(p.unitPrice)} / ${BusinessMode.unitLabel(p.unit)} • ${formatQuantity(p.defaultQty)}'),
               onTap: () => _edit(p),

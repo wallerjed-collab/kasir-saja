@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:zxing2/qrcode.dart';
 
 import '../utils/app_lang.dart';
+import '../utils/local_image.dart';
 import '../utils/qris_helper.dart';
 import '../utils/shop_profile.dart';
 
@@ -26,6 +27,7 @@ class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
   final _holder = TextEditingController(text: ShopProfile.accountHolder);
   final _qris = TextEditingController(text: ShopProfile.qris);
   String _error = '';
+  String _logo = ShopProfile.logo;
 
   Future<void> _pickQris() async {
     try {
@@ -73,6 +75,7 @@ class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
     ShopProfile.accountNumber = _account.text.trim();
     ShopProfile.accountHolder = _holder.text.trim();
     ShopProfile.qris = qris;
+    ShopProfile.logo = _logo;
     await ShopProfile.save();
     if (mounted) widget.onDone();
   }
@@ -92,6 +95,17 @@ class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           _field(_name, AppLang.t('Nama Usaha *', 'Business Name *')),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.image_outlined),
+            label: Text(_logo.isEmpty
+                ? AppLang.t('Upload Logo Usaha', 'Upload Logo')
+                : AppLang.t('Logo terpilih, ganti', 'Logo set, change')),
+            onPressed: () async {
+              final path = await pickLocalImage('logo', 512);
+              if (path != null && mounted) setState(() => _logo = path);
+            },
+          ),
+          const SizedBox(height: 12),
           _field(_contact,
               AppLang.t('Alamat / No. HP Toko', 'Shop Address / Phone')),
           _field(_bank, AppLang.t('Nama Bank / E-Wallet', 'Bank / E-Wallet Name')),

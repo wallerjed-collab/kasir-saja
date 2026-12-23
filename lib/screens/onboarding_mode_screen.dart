@@ -4,162 +4,154 @@ import 'package:flutter/material.dart';
 
 import '../models/business_mode.dart';
 import '../utils/app_lang.dart';
+import '../utils/exit_dialog.dart';
+import '../utils/shop_profile.dart';
+import 'profile_screen.dart';
 
-/// First screen of the session: pick the business mode (SPEC.md "Mode
-/// Usaha"). The choice is session-only and handed back via [onModeSelected];
-/// the root widget then swaps in [HomeScreen].
+/// Pick a business. Used businesses come first, the rest by category.
 class OnboardingModeScreen extends StatelessWidget {
-  const OnboardingModeScreen({super.key, required this.onModeSelected});
+  const OnboardingModeScreen({
+    super.key,
+    required this.onModeSelected,
+    this.activeMode,
+  });
 
   final ValueChanged<BusinessMode> onModeSelected;
+  final BusinessMode? activeMode;
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: AppLang.toggle,
-                      icon: const Icon(Icons.language),
-                      label: Text(AppLang.isEn ? 'Bahasa Indonesia' : 'English'),
-                    ),
-                  ),
-                  Text(
-                    'Kasir saja',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    AppLang.t('Pilih mode usaha Anda', 'Choose your business type'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  for (final mode in BusinessMode.values)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: _ModeCard(
-                        mode: mode,
-                        onTap: () => onModeSelected(mode),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
+  Future<void> _choose(BuildContext context, BusinessMode mode) async {
+    await ShopProfile.load(mode.name);
+    if (!context.mounted) return;
+    if (!ShopProfile.exists) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (ctx) =>
+              BusinessProfileScreen(onDone: () => Navigator.pop(ctx)),
         ),
+      );
+      if (!ShopProfile.exists) {
+        // Cancelled: put the active business back.
+        final previous = activeMode;
+        if (previous != null) await ShopProfile.load(previous.name);
+        return;
+      }
+    }
+    await ShopProfile.markUsed(mode.name);
+    onModeSelected(mode);
+  }
+
+  IconData _icon(BusinessMode mode) => switch (mode) {
+        BusinessMode.katering => Icons.restaurant_outlined,
+        BusinessMode.coffee_shop => Icons.local_cafe_outlined,
+        BusinessMode.galon => Icons.water_drop_outlined,
+        BusinessMode.warung => Icons.storefront_outlined,
+        BusinessMode.online_shop => Icons.local_shipping_outlined,
+        BusinessMode.laundry => Icons.local_laundry_service_outlined,
+        BusinessMode.rental => Icons.home_work_outlined,
+        BusinessMode.servis => Icons.build_outlined,
+        BusinessMode.pangkas => Icons.content_cut,
+        BusinessMode.steam => Icons.local_car_wash_outlined,
+        BusinessMode.sekolah => Icons.school_outlined,
+      };
+
+  Widget _header(BuildContext context, String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+        child: Text(text,
+            style: Theme.of(context)
+                .textTheme
+                .titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold)),
+      );
+
+  /// One column on phones, three or four on tablets.
+  Widget _grid(Iterable<BusinessMode> modes) => LayoutBuilder(
+        builder: (context, box) {
+          final columns = box.maxWidth >= 900
+              ? 4
+              : box.maxWidth >= 560
+                  ? 3
+                  : 1;
+          final width = (box.maxWidth - (columns - 1) * 8) / columns;
+          return Wrap(
+            spacing: 8,
+            children: [
+              for (final m in modes)
+                SizedBox(width: width, child: _card(context, m)),
+            ],
+          );
+        },
+      );
+
+  Widget _card(BuildContext context, BusinessMode mode) {
+    final name = ShopProfile.names[mode.name];
+    return Card(
+      child: ListTile(
+        leading: Icon(_icon(mode), color: Theme.of(context).colorScheme.primary),
+        title: Text(name == null ? mode.label : '${mode.label} • $name'),
+        subtitle: name == null
+            ? Text(AppLang.t('Belum diatur • Ketuk untuk buat profil',
+                'Not set up • Tap to create a profile'))
+            : null,
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _choose(context, mode),
       ),
     );
   }
-}
-
-/// One big tappable card per business mode.
-class _ModeCard extends StatelessWidget {
-  const _ModeCard({required this.mode, required this.onTap});
-
-  final BusinessMode mode;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final (icon, description) = switch (mode) {
-      BusinessMode.galon => (
-          Icons.local_drink_outlined,
-          AppLang.t('Jual air galon & gas, catat pinjam/kembali tabung', 'Sell water & gas, track lent/returned containers'),
-        ),
-      BusinessMode.laundry => (
-          Icons.local_laundry_service_outlined,
-          AppLang.t('Catat jasa laundry per kilogram', 'Record laundry services per kilogram'),
-        ),
-      BusinessMode.katering => (
-          Icons.rice_bowl_outlined,
-          AppLang.t('Catat penjualan katering harian per porsi', 'Record daily catering sales per portion'),
-        ),
-      BusinessMode.warung => (
-          Icons.storefront_outlined,
-          AppLang.t('Barang harian, buku kasbon, rekap penjualan', 'Daily goods, credit book, sales recap'),
-        ),
-      BusinessMode.servis => (
-          Icons.build_outlined,
-          AppLang.t('Jasa + sparepart, catatan unit, info selesai', 'Labour + parts, unit notes, ready notice'),
-        ),
-      BusinessMode.pangkas => (
-          Icons.content_cut,
-          AppLang.t('Layanan sekali ketuk dan omzet harian', 'One-tap services and daily takings'),
-        ),
-      BusinessMode.steam => (
-          Icons.local_car_wash_outlined,
-          AppLang.t('Jenis kendaraan, paket tambahan, rekap harian', 'Vehicle type, add-ons, daily count'),
-        ),
-      BusinessMode.rental => (
-          Icons.videogame_asset_outlined,
-          AppLang.t('Sewa konsol, kendaraan, tenda, atau alat', 'Rent consoles, vehicles, tents or gear'),
-        ),
-      BusinessMode.online_shop => (
-          Icons.local_shipping_outlined,
-          AppLang.t('Pesanan, pre-order, ongkir, dan resi', 'Orders, pre-orders, shipping and tracking'),
-        ),
-    };
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      margin: EdgeInsets.zero,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-          child: Row(
+    final used = [
+      for (final n in ShopProfile.used)
+        ...BusinessMode.values.where((m) => m.name == n),
+    ];
+    final current = activeMode;
+    final categories = [
+      AppLang.t('Kuliner & Minuman', 'Food & Drinks'),
+      AppLang.t('Retail, Online & Harian', 'Retail, Online & Daily'),
+      AppLang.t('Jasa, Bengkel & Sewa', 'Services, Repair & Rentals'),
+      AppLang.t('Pendidikan & Lembaga', 'Education & Institutions'),
+    ];
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) confirmExit(context);
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
             children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: theme.colorScheme.primaryContainer,
-                child: Icon(
-                  icon,
-                  size: 28,
-                  color: theme.colorScheme.onPrimaryContainer,
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: AppLang.toggle,
+                  icon: const Icon(Icons.language),
+                  label: Text(AppLang.isEn ? 'Bahasa Indonesia' : 'English'),
                 ),
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      mode.label,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      description,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+              if (current != null)
+                FilledButton.icon(
+                  onPressed: () => onModeSelected(current),
+                  icon: const Icon(Icons.arrow_back),
+                  label: Text(
+                    '${AppLang.t('Kembali ke Dashboard', 'Back to Dashboard')} ${ShopProfile.name}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              if (used.isNotEmpty) ...[
+                _header(context,
+                    AppLang.t('Usaha Aktif Saya', 'My Active Businesses')),
+                _grid(used),
+              ],
+              for (var i = 0; i < categories.length; i++) ...[
+                if (BusinessMode.values
+                    .any((m) => m.category == i && !used.contains(m))) ...[
+                  _header(context, categories[i]),
+                  _grid(BusinessMode.values
+                      .where((m) => m.category == i && !used.contains(m))),
+                ],
+              ],
             ],
           ),
         ),

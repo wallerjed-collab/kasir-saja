@@ -11,7 +11,10 @@ import '../utils/shop_profile.dart';
 /// Shows a QR with the amount locked in. Pops `true` once the cashier has
 /// confirmed the money arrived (the app cannot check this itself).
 class QrisScreen extends StatelessWidget {
-  const QrisScreen({super.key, required this.amount});
+  const QrisScreen({super.key, required this.amount, this.recorded = false});
+
+  /// True when the sale is already saved; the button then only closes.
+  final bool recorded;
 
   final int amount;
 
@@ -53,7 +56,9 @@ class QrisScreen extends StatelessWidget {
           const SizedBox(height: 16),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(AppLang.t('Uang Sudah Masuk', 'Payment Received')),
+            child: Text(recorded
+                ? AppLang.t('Selesai', 'Done')
+                : AppLang.t('Uang Sudah Masuk', 'Payment Received')),
           ),
         ],
       ),

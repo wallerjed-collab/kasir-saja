@@ -8,6 +8,7 @@ import '../models/customer.dart';
 import '../models/transaction.dart';
 import '../utils/app_lang.dart';
 import '../utils/billing.dart';
+import 'receipt_screen.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/date_helper.dart';
 import '../utils/wa_helper.dart';
@@ -112,7 +113,31 @@ Future<void> showTransactionDetailSheet(
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          TextButton.icon(
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: Text(AppLang.t('Lihat / Cetak Nota', 'View / Print Receipt')),
+            onPressed: () => Navigator.push(
+              ctx,
+              MaterialPageRoute<void>(
+                  builder: (_) => ReceiptScreen(txId: tx.id!)),
+            ),
+          ),
+          if (tx.mode == BusinessMode.laundry &&
+              (customer?.phone ?? '').isNotEmpty)
+            TextButton.icon(
+              icon: const Icon(Icons.local_laundry_service_outlined),
+              label: Text(AppLang.t('Info Cucian Selesai', 'Laundry Ready Notice')),
+              onPressed: () => WaHelper.sendWhatsApp(
+                phone: customer!.phone!,
+                message: WaHelper.buildReminderMessage(
+                  customerName: customer.name,
+                  serviceType: tx.mode.name,
+                  itemsSummary: tx.itemName,
+                  unpaidAmount: customer.debt,
+                  status: 'SELESAI',
+                ),
+              ),
+            ),
           if ((customer?.phone ?? '').isNotEmpty)
             SizedBox(
               width: double.infinity,
@@ -319,6 +344,7 @@ Future<void> _editTransaction(
               controller: price,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
+                  helperText: isSale ? 'Min. Rp 1.000,00' : null,
                   labelText: isPayment
                       ? AppLang.t('Nominal', 'Amount')
                       : isLoan
@@ -359,6 +385,7 @@ Future<void> _editTransaction(
             final n = name.text.trim();
             // Invalid input keeps the dialog open.
             if (n.isEmpty || q <= 0) return;
+            if (isSale && p < 1000) return;
             if ((isSale || isPayment) && p <= 0) return;
             if (!isSale && !isPayment && q != q.roundToDouble()) return;
             Navigator.pop(
@@ -380,6 +407,7 @@ Future<void> _editTransaction(
                 paymentMethod: isSale || isPayment || isLoan ? method : null,
                 note: tx.note,
                 dueAt: due.value,
+                invoiceNo: tx.invoiceNo,
                 createdAt: tx.createdAt,
               ),
             );

@@ -87,6 +87,9 @@ class Transaction {
   /// Rental return deadline, stored as `yyyy-MM-dd HH:mm:ss`.
   final String? dueAt;
 
+  /// Receipt number, `INV-YYYYMMDD-XXX`.
+  final String? invoiceNo;
+
   const Transaction({
     this.id,
     this.customerId,
@@ -100,6 +103,7 @@ class Transaction {
     this.paymentMethod,
     this.note,
     this.dueAt,
+    this.invoiceNo,
     this.createdAt = '',
   });
 
@@ -117,6 +121,7 @@ class Transaction {
       paymentMethod: PaymentMethod.fromValue(map['payment_method'] as String?),
       note: map['note'] as String?,
       dueAt: map['due_at'] as String?,
+      invoiceNo: map['invoice_no'] as String?,
       createdAt: (map['created_at'] as String?) ?? '',
     );
   }
@@ -136,6 +141,7 @@ class Transaction {
       'payment_method': paymentMethod?.value,
       'note': note,
       'due_at': dueAt,
+      'invoice_no': invoiceNo,
     };
     if (id != null) map['id'] = id;
     if (createdAt.isNotEmpty) map['created_at'] = createdAt;

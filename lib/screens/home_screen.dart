@@ -4,9 +4,11 @@ import 'detail_sheets.dart';
 import '../utils/app_lang.dart';
 import '../utils/shop_profile.dart';
 import 'profile_screen.dart';
+import 'info_tab.dart';
+import 'receipt_screen.dart';
+import '../utils/exit_dialog.dart';
 import '../utils/report_pdf.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/database_helper.dart';
@@ -39,7 +41,7 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
   }
 
   @override
@@ -63,32 +65,12 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
-  Future<void> _confirmExit() async {
-    final exit = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        content: Text(AppLang.t('Ingin keluar dari aplikasi?', 'Exit app?')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(AppLang.t('Batal', 'Cancel')),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(AppLang.t('Keluar', 'Exit')),
-          ),
-        ],
-      ),
-    );
-    if (exit == true) await SystemNavigator.pop();
-  }
-
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmExit();
+        if (!didPop) confirmExit(context);
       },
       child: Scaffold(
       appBar: AppBar(
@@ -125,6 +107,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ],
         bottom: TabBar(
+          isScrollable: MediaQuery.sizeOf(context).width < 600,
           controller: _tabController,
           isScrollable: true,
           tabs: [
@@ -132,6 +115,7 @@ class _HomeScreenState extends State<HomeScreen>
             Tab(icon: const Icon(Icons.receipt_long_outlined), text: AppLang.t('Riwayat', 'History')),
             Tab(icon: const Icon(Icons.people_outline), text: AppLang.t('Pelanggan', 'Customers')),
             Tab(icon: const Icon(Icons.savings_outlined), text: AppLang.t('Piutang', 'Receivables')),
+            const Tab(icon: Icon(Icons.info_outline), text: 'Info & Support'),
           ],
         ),
       ),
@@ -151,6 +135,7 @@ class _HomeScreenState extends State<HomeScreen>
             token: _reloadToken,
             onDataChanged: () => setState(() => _reloadToken += 1),
           ),
+          const InfoTab(),
         ],
       ),
     ),
@@ -278,7 +263,11 @@ class _SummaryContent extends StatelessWidget {
         const SizedBox(height: 12),
         GridView(
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
+            crossAxisCount: MediaQuery.sizeOf(context).width >= 900
+                ? 4
+                : MediaQuery.sizeOf(context).width >= 600
+                    ? 3
+                    : 2,
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
             mainAxisExtent: MediaQuery.textScalerOf(context).scale(108),
@@ -384,6 +373,7 @@ class _HistoryTabState extends State<_HistoryTab>
   String _filter = 'all';
   DateTimeRange? _range;
   int _limit = _pageSize;
+  Transaction? _selected;
 
   @override
   bool get wantKeepAlive => true;
@@ -424,6 +414,7 @@ class _HistoryTabState extends State<_HistoryTab>
 
   @override
   void didUpdateWidget(_HistoryTab oldWidget) {
+    _selected = null;
     super.didUpdateWidget(oldWidget);
     if (oldWidget.token != widget.token) {
       _future = _load();
@@ -561,9 +552,55 @@ class _HistoryTabState extends State<_HistoryTab>
             ),
           ],
         ),
-        Expanded(child: _list()),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              if (box.maxWidth < 840) return _list();
+              final selected = _selected;
+              return Row(
+                children: [
+                  SizedBox(width: 420, child: _list()),
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: selected == null
+                        ? Center(
+                            child: Text(AppLang.t('Pilih transaksi di kiri.',
+                                'Pick a transaction on the left.')))
+                        : Column(
+                            children: [
+                              TextButton.icon(
+                                icon: const Icon(Icons.edit_outlined),
+                                label: Text(AppLang.t(
+                                    'Aksi Transaksi', 'Transaction Actions')),
+                                onPressed: () => _open(context, selected),
+                              ),
+                              Expanded(
+                                child: ReceiptView(
+                                  key: ValueKey(selected.id),
+                                  txId: selected.id!,
+                                  showClose: false,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
       ],
     );
+  }
+
+  Future<void> _open(BuildContext context, Transaction tx) async {
+    final customers =
+        await DatabaseHelper.instance.getCustomers(mode: widget.mode);
+    final matched =
+        customers.where((c) => c.id == tx.customerId).firstOrNull;
+    if (!context.mounted) return;
+    await showTransactionDetailSheet(context,
+        tx: tx, customer: matched, onChanged: widget.onChanged);
   }
 
   Widget _list() {
@@ -613,7 +650,13 @@ class _HistoryTabState extends State<_HistoryTab>
             final date = parseStoredDateTime(tx.createdAt);
             final datePart = date == null ? '' : ' • ${formatDateTime(date)}';
             return ListTile(
-              onTap: () async { final custs = await DatabaseHelper.instance.getCustomers(mode: widget.mode); final matched = custs.where((c) => c.id == tx.customerId).firstOrNull; if (context.mounted) { showTransactionDetailSheet(context, tx: tx, customer: matched, onChanged: widget.onChanged); } },
+              onTap: () {
+                if (MediaQuery.sizeOf(context).width >= 840) {
+                  setState(() => _selected = tx);
+                } else {
+                  _open(context, tx);
+                }
+              },
               leading: CircleAvatar(
                 child: Icon(_iconFor(tx.type), size: 20),
               ),

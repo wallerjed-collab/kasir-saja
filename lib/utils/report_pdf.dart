@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -8,10 +10,66 @@ import '../models/transaction.dart';
 import 'app_lang.dart';
 import 'currency_formatter.dart';
 import 'date_helper.dart';
+import 'qris_helper.dart';
 import 'shop_profile.dart';
 
 /// The built-in PDF font only covers Latin-1.
 String _latin(String s) => String.fromCharCodes(s.runes.map((r) => r < 256 ? r : 63));
+
+/// The business logo, or nothing when unset or missing.
+List<pw.Widget> _logo() {
+  try {
+    if (ShopProfile.logo.isEmpty) return const [];
+    final bytes = File(ShopProfile.logo).readAsBytesSync();
+    return [pw.Image(pw.MemoryImage(bytes), height: 56)];
+  } catch (_) {
+    return const [];
+  }
+}
+
+Future<void> printReceipt(Receipt r) async {
+  final doc = pw.Document();
+  doc.addPage(pw.Page(
+    pageFormat: PdfPageFormat.roll80,
+    margin: const pw.EdgeInsets.all(10),
+    build: (_) => pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        ..._logo(),
+        pw.Text(_latin(ShopProfile.name), textAlign: pw.TextAlign.center),
+        if (ShopProfile.contact.isNotEmpty)
+          pw.Text(_latin(ShopProfile.contact), textAlign: pw.TextAlign.center),
+        pw.Text('${r.number}  ${r.date}', textAlign: pw.TextAlign.center),
+        if (r.customer != null) pw.Text(_latin(r.customer!.name)),
+        pw.Divider(),
+        for (final t in r.rows)
+          pw.Text(_latin(
+              '${t.itemName}\n${formatQuantity(t.quantity)} x ${formatRupiah(t.unitPrice)} = ${formatRupiah(t.totalPrice)}')),
+        pw.Divider(),
+        pw.Text('Total: ${formatRupiah(r.total)}'),
+        pw.Text('${AppLang.t('Pembayaran', 'Payment')}: ${r.method}'),
+        if (r.downPayment > 0) pw.Text('DP: ${formatRupiah(r.downPayment)}'),
+        if ((r.isCredit || r.paymentMethod == PaymentMethod.transfer) &&
+            ShopProfile.accountNumber.isNotEmpty)
+          pw.Text(_latin(
+              '${ShopProfile.bankName} ${ShopProfile.accountNumber} a.n. ${ShopProfile.accountHolder}')),
+        if (r.paymentMethod == PaymentMethod.qris &&
+            ShopProfile.qris.isNotEmpty &&
+            r.total > 0)
+          pw.Center(
+            child: pw.BarcodeWidget(
+              barcode: pw.Barcode.qrCode(),
+              data: QrisHelper.withAmount(ShopProfile.qris, r.total),
+              width: 150,
+              height: 150,
+            ),
+          ),
+      ],
+    ),
+  ));
+  await Printing.layoutPdf(
+      onLayout: (_) => doc.save(), name: '${r.number}.pdf');
+}
 
 /// [period] is `today`, `week`, `month` or `all`.
 Future<void> printReport(BusinessMode mode, String period) async {
@@ -39,6 +97,7 @@ Future<void> printReport(BusinessMode mode, String period) async {
     pageFormat: PdfPageFormat.a4,
     maxPages: 2000,
     build: (_) => [
+      ..._logo(),
       pw.Text(_latin(ShopProfile.name),
           style: const pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
       if (ShopProfile.contact.isNotEmpty) pw.Text(_latin(ShopProfile.contact)),
