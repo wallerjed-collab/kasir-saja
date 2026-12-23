@@ -69,7 +69,7 @@ Future<void> showTransactionDetailSheet(
             _detailRow('WhatsApp', customer!.phone!),
           _detailRow(
             AppLang.t('Jumlah', 'Quantity'),
-            '${formatQuantity(tx.quantity)} ${tx.unit} × ${formatRupiah(tx.unitPrice)}',
+            '${formatQuantity(tx.quantity)} ${BusinessMode.unitLabel(tx.unit)} × ${formatRupiah(tx.unitPrice)}',
           ),
           _detailRow(
             AppLang.t('Total', 'Total'),
@@ -120,13 +120,30 @@ Future<void> showTransactionDetailSheet(
                   minimumSize: const Size.fromHeight(48),
                 ),
                 icon: const Icon(Icons.chat),
-                label: Text(AppLang.t('Kirim Nota ke WhatsApp', 'Send Receipt via WA')),
+                label: Text(tx.mode == BusinessMode.servis
+                    ? AppLang.t('Kirim Rincian & Info Selesai', 'Send Details & Ready Notice')
+                    : AppLang.t('Kirim Nota ke WhatsApp', 'Send Receipt via WA')),
                 onPressed: () async {
+                  var servisLines = '';
+                  if (tx.mode == BusinessMode.servis) {
+                    final rows = await DatabaseHelper.instance.getTransactions(
+                        mode: tx.mode, customerId: customer!.id);
+                    servisLines = rows
+                        .where((t) =>
+                            t.createdAt == tx.createdAt &&
+                            t.type != TransactionType.repayment)
+                        .map((t) =>
+                            '- ${t.itemName}: ${formatRupiah(t.totalPrice)}'
+                            '${(t.note ?? '').isEmpty ? '' : ' (${t.note})'}')
+                        .join('\n');
+                  }
                   final msg = WaHelper.buildReminderMessage(
+                    status: tx.mode == BusinessMode.servis ? 'SELESAI' : '',
                     customerName: customer!.name,
                     serviceType: tx.mode.name,
-                    itemsSummary:
-                        '${formatQuantity(tx.quantity)} ${tx.unit} ${tx.itemName}'
+                    itemsSummary: servisLines.isNotEmpty
+                        ? servisLines
+                        : '${formatQuantity(tx.quantity)} ${tx.unit} ${tx.itemName}'
                         '${tx.totalPrice > 0 ? ' (${formatRupiah(tx.totalPrice)})' : ''}',
                     unpaidAmount: customer.debt,
                   );
@@ -231,6 +248,23 @@ Future<void> _editTransaction(
       ? tx.paymentMethod
       : tx.paymentMethod ?? PaymentMethod.cash;
 
+  final due = ValueNotifier<String?>(tx.dueAt);
+  Future<void> pickDue(BuildContext ctx) async {
+    final current = DateTime.tryParse(due.value ?? '') ?? DateTime.now();
+    final date = await showDatePicker(
+        context: ctx,
+        initialDate: current,
+        firstDate: DateTime(2020),
+        lastDate: DateTime(DateTime.now().year + 2));
+    if (date == null || !ctx.mounted) return;
+    final time = await showTimePicker(
+        context: ctx, initialTime: TimeOfDay.fromDateTime(current));
+    if (time == null) return;
+    due.value = DateTime(date.year, date.month, date.day, time.hour, time.minute)
+        .toString()
+        .substring(0, 19);
+  }
+
   final updated = await showDialog<Transaction>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -254,6 +288,27 @@ Future<void> _editTransaction(
                   InputDecoration(labelText: AppLang.t('Jumlah', 'Quantity')),
             ),
           ],
+          if (isLoan && tx.mode == BusinessMode.rental)
+            ValueListenableBuilder<String?>(
+              valueListenable: due,
+              builder: (ctx, value, _) => Column(
+                children: [
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.event),
+                    label: Text(value == null
+                        ? AppLang.t('Atur jatuh tempo', 'Set return time')
+                        : '${AppLang.t('Jatuh tempo', 'Due')}: ${value.substring(0, 16)}'),
+                    onPressed: () => pickDue(ctx),
+                  ),
+                  if (value != null)
+                    TextButton(
+                      onPressed: () => due.value = null,
+                      child: Text(AppLang.t('Hapus jatuh tempo', 'Remove return time')),
+                    ),
+                ],
+              ),
+            ),
           if (isSale || isPayment || isLoan) ...[
             const SizedBox(height: 12),
             TextField(
@@ -320,6 +375,7 @@ Future<void> _editTransaction(
                 totalPrice: (q * p).round(),
                 paymentMethod: isSale || isPayment || isLoan ? method : null,
                 note: tx.note,
+                dueAt: due.value,
                 createdAt: tx.createdAt,
               ),
             );
@@ -598,7 +654,9 @@ Future<void> showCustomerDetailSheet(
                         Text(AppLang.t('Dipinjam', 'Lent'), style: const TextStyle(fontSize: 12)),
                         const SizedBox(height: 4),
                         Text(
-                          '${customer.gallonBalance} galon • ${customer.containerBalance} tabung',
+                          mode == BusinessMode.rental
+                              ? '${customer.containerBalance} unit'
+                              : '${customer.gallonBalance} galon • ${customer.containerBalance} tabung',
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                       ],

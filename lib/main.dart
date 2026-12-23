@@ -7,12 +7,15 @@ import 'models/business_mode.dart';
 import 'screens/add_transaction_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding_mode_screen.dart';
+import 'screens/profile_screen.dart';
 import 'utils/app_lang.dart';
+import 'utils/shop_profile.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('id_ID', null);
   Intl.defaultLocale = 'id_ID';
+  await ShopProfile.load();
   runApp(const KasirMikroApp());
 }
 
@@ -135,7 +138,9 @@ class _KasirMikroAppState extends State<KasirMikroApp> {
         supportedLocales: const [Locale('id'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: _buildModernTheme(),
-        home: mode == null
+        home: ShopProfile.name.isEmpty
+            ? ProfileScreen(onDone: () => setState(() {}))
+            : mode == null
             ? OnboardingModeScreen(onModeSelected: _selectMode)
             : HomeScreen(mode: mode, onSwitchMode: _switchMode),
         onGenerateRoute: _onGenerateRoute,

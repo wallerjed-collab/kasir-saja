@@ -7,7 +7,35 @@ import '../utils/app_lang.dart';
 enum BusinessMode {
   galon,
   laundry,
-  katering;
+  katering,
+  warung,
+  servis,
+  pangkas,
+  steam,
+  rental;
+
+  bool get tracksLoans => this == galon || this == rental;
+
+  List<String> get units => switch (this) {
+        galon => const ['galon', 'tabung', 'kg', 'pcs'],
+        laundry => const ['kg', 'pcs', 'paket'],
+        katering => const ['porsi', 'pcs', 'paket'],
+        warung => const ['pcs', 'renceng', 'liter', 'ons', 'kg'],
+        servis => const ['servis', 'unit', 'pcs'],
+        pangkas => const ['kepala', 'paket'],
+        steam => const ['unit', 'paket'],
+        rental => const ['jam', 'hari', 'minggu', 'unit', 'paket'],
+      };
+
+  static String unitLabel(String unit) {
+    const en = {
+      'galon': 'gallon', 'tabung': 'cylinder', 'porsi': 'portion',
+      'renceng': 'strip', 'ons': '100 g', 'servis': 'service',
+      'kepala': 'head', 'paket': 'package', 'jam': 'hour', 'hari': 'day',
+      'minggu': 'week', 'kali': 'time',
+    };
+    return AppLang.t(unit, en[unit] ?? unit);
+  }
 
   /// Human-readable label shown in the UI.
   String get label {
@@ -18,20 +46,21 @@ enum BusinessMode {
         return AppLang.t('Laundry Kiloan', 'Kilo Laundry');
       case BusinessMode.katering:
         return AppLang.t('Katering Harian', 'Daily Catering');
+      case BusinessMode.warung:
+        return AppLang.t('Warung Sembako', 'Grocery Stall');
+      case BusinessMode.servis:
+        return AppLang.t('Servis & Bengkel', 'Repair Shop');
+      case BusinessMode.pangkas:
+        return AppLang.t('Pangkas & Salon', 'Barber & Salon');
+      case BusinessMode.steam:
+        return AppLang.t('Cuci Motor & Mobil', 'Car & Bike Wash');
+      case BusinessMode.rental:
+        return AppLang.t('Rental & Sewa', 'Rentals');
     }
   }
 
   /// Most common unit for quick transactions in this mode.
-  String get defaultUnit {
-    switch (this) {
-      case BusinessMode.galon:
-        return 'galon';
-      case BusinessMode.laundry:
-        return 'kg';
-      case BusinessMode.katering:
-        return 'porsi';
-    }
-  }
+  String get defaultUnit => units.first;
 
   /// Parses the raw database value; throws [ArgumentError] if unknown.
   static BusinessMode fromValue(String value) {

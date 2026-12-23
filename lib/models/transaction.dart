@@ -84,6 +84,9 @@ class Transaction {
   final String? note;
   final String createdAt;
 
+  /// Rental return deadline, stored as `yyyy-MM-dd HH:mm:ss`.
+  final String? dueAt;
+
   const Transaction({
     this.id,
     this.customerId,
@@ -96,6 +99,7 @@ class Transaction {
     required this.totalPrice,
     this.paymentMethod,
     this.note,
+    this.dueAt,
     this.createdAt = '',
   });
 
@@ -112,6 +116,7 @@ class Transaction {
       totalPrice: map['total_price'] as int,
       paymentMethod: PaymentMethod.fromValue(map['payment_method'] as String?),
       note: map['note'] as String?,
+      dueAt: map['due_at'] as String?,
       createdAt: (map['created_at'] as String?) ?? '',
     );
   }
@@ -130,6 +135,7 @@ class Transaction {
       'total_price': totalPrice,
       'payment_method': paymentMethod?.value,
       'note': note,
+      'due_at': dueAt,
     };
     if (id != null) map['id'] = id;
     if (createdAt.isNotEmpty) map['created_at'] = createdAt;

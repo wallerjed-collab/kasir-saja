@@ -1,6 +1,7 @@
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_lang.dart';
+import 'shop_profile.dart';
 import 'currency_formatter.dart' as money;
 
 class WaHelper {
@@ -27,6 +28,9 @@ class WaHelper {
   }) {
     final isEn = AppLang.isEn;
     final buffer = StringBuffer();
+    if (ShopProfile.name.isNotEmpty) {
+      buffer.writeln('*${ShopProfile.name}*\n');
+    }
     buffer.writeln(isEn ? 'Hello *$customerName*,' : 'Halo Kak *$customerName*,');
 
     if (serviceType.toLowerCase().contains('laundry') &&
@@ -36,6 +40,15 @@ class WaHelper {
             ? 'Your laundry (*$itemsSummary*) is *READY* for pickup/delivery.'
             : 'Cucian Anda (*$itemsSummary*) sudah *SELESAI* dan siap diambil/diantar.',
       );
+    } else if (serviceType == 'servis' && status == 'SELESAI') {
+      buffer.writeln(isEn
+          ? 'Your unit has been serviced and is *READY*.'
+          : 'Unit Anda sudah *SELESAI* diservis.');
+      buffer.writeln(itemsSummary);
+    } else if (serviceType == 'rental' && borrowedContainers > 0) {
+      buffer.writeln(isEn
+          ? 'Reminder: *$borrowedContainers rented unit(s)* not yet returned ($itemsSummary).'
+          : 'Pengingat: *$borrowedContainers unit sewaan* belum dikembalikan ($itemsSummary).');
     } else if (borrowedContainers > 0) {
       buffer.writeln(
         isEn
@@ -63,6 +76,13 @@ class WaHelper {
     }
 
     buffer.write(isEn ? '\nThank you!' : '\nTerima kasih banyak!');
+    if (unpaidAmount > 0 && ShopProfile.payment.isNotEmpty) {
+      buffer.write(
+          '\n\n${isEn ? 'Payment to' : 'Pembayaran ke'}: ${ShopProfile.payment}');
+    }
+    if (ShopProfile.contact.isNotEmpty) {
+      buffer.write('\n\n_${ShopProfile.contact}_');
+    }
     return buffer.toString();
   }
 

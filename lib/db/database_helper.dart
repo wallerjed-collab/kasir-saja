@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 // sqflite also exports a `Transaction` class that collides with the model of
 // the same name. It is hidden here; the `db.transaction` callback parameter
@@ -26,6 +28,21 @@ class RefundRequired implements Exception {
   final int containers;
 }
 
+/// Units of one rental item still held by a customer.
+class RentalLot {
+  RentalLot(this.item, this.count, this.due);
+  final String item;
+  int count;
+  String? due;
+
+  bool get isOverdue =>
+      due != null && (DateTime.tryParse(due!)?.isBefore(DateTime.now()) ?? false);
+
+  String get label => due == null
+      ? '$item x$count'
+      : '$item x$count (${AppLang.t('kembali', 'due')} ${due!.substring(0, 16)})';
+}
+
 /// Aggregated figures for one day in one mode (home screen summary).
 ///
 /// Money fields are whole IDR; [salesCount] counts rows of type
@@ -38,6 +55,7 @@ class DailySummary {
     required this.debtAdded,
     required this.debtOutstanding,
     required this.containersLent,
+    this.serviceCount = 0,
   });
 
   /// Number of sales rows today (penjualan + piutang).
@@ -57,6 +75,9 @@ class DailySummary {
 
   /// Containers (galon/tabung) currently lent out (all-time).
   final int containersLent;
+
+  /// Heads (pangkas) or vehicles (steam) served today.
+  final int serviceCount;
 }
 
 /// SQLite data layer for Kasir saja (SPEC.md §3).
@@ -79,7 +100,7 @@ class DatabaseHelper {
 
   /// Bump this (and write an [DatabaseHelper._onUpgrade] branch) on every
   /// schema change (AGENTS.md §2.3).
-  static const int _databaseVersion = 3;
+  static const int _databaseVersion = 5;
 
   Database? _database;
 
@@ -96,15 +117,177 @@ class DatabaseHelper {
 
   Future<Database> _open() async {
     final path = p.join(await getDatabasesPath(), _databaseName);
+    await _backupBeforeUpgrade(path);
     return openDatabase(
       path,
       version: _databaseVersion,
-      onConfigure: (db) async {
+      // Foreign keys stay off during migration (table rebuilds would
+      // otherwise null out customer links) and are enabled after it.
+      onOpen: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
+  }
+
+  /// SQLite cannot alter a CHECK constraint, so rebuild the three tables from
+  /// their own definition minus the old `mode` check, keeping every row.
+  Future<void> _dropModeChecks(Database db) async {
+    for (final table in ['customers', 'transactions', 'presets']) {
+      final schema = await db.rawQuery(
+          "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+          [table]);
+      final indexes = await db.rawQuery(
+          "SELECT sql FROM sqlite_master WHERE type = 'index' "
+          'AND tbl_name = ? AND sql IS NOT NULL',
+          [table]);
+      final create = (schema.first['sql'] as String)
+          .replaceFirst(RegExp(r'CHECK\s*\(mode IN \([^)]*\)\)'), '')
+          .replaceFirst(table, '${table}_new');
+      await db.execute(create);
+      await db.execute('INSERT INTO ${table}_new SELECT * FROM $table');
+      await db.execute('DROP TABLE $table');
+      await db.execute('ALTER TABLE ${table}_new RENAME TO $table');
+      for (final index in indexes) {
+        await db.execute(index['sql'] as String);
+      }
+    }
+  }
+
+  /// Default presets for the newer modes, only where a mode has none yet.
+  /// Prices start at 0 so each owner sets their own.
+  Future<void> _seedNewModePresets(Database db) async {
+    const seeds = <String, List<(String, String, double)>>{
+      'warung': [
+        ('Beras 1 kg', 'kg', 1),
+        ('Telur 1 kg', 'kg', 1),
+        ('Minyak Goreng 1 liter', 'liter', 1),
+        ('Kopi/Sachet 1 renceng', 'renceng', 1),
+        ('Pulsa / Token Listrik', 'pcs', 1),
+      ],
+      'servis': [
+        ('Ganti Oli & Servis Ringan', 'servis', 1),
+        ('Servis AC / Cuci AC', 'unit', 1),
+        ('Ganti Sparepart', 'pcs', 1),
+        ('Pengecekan / Diagnosa', 'servis', 1),
+      ],
+      'pangkas': [
+        ('Potong Dewasa', 'kepala', 1),
+        ('Potong Anak', 'kepala', 1),
+        ('Cukur Jenggot / Kumis', 'paket', 1),
+        ('Creambath / Vitamin Rambut', 'paket', 1),
+      ],
+      'steam': [
+        ('Cuci Motor Kecil', 'unit', 1),
+        ('Cuci Motor Besar', 'unit', 1),
+        ('Cuci Mobil Kecil', 'unit', 1),
+        ('Cuci SUV + Vakum', 'unit', 1),
+        ('Paket Cuci Salju & Semir Ban', 'paket', 1),
+      ],
+      'rental': [
+        ('Sewa Per Jam', 'jam', 1),
+        ('Sewa 12 Jam', 'jam', 12),
+        ('Sewa Harian', 'hari', 1),
+        ('Paket Mingguan', 'hari', 7),
+      ],
+    };
+    for (final entry in seeds.entries) {
+      final existing = await db.query('presets',
+          where: 'mode = ?', whereArgs: [entry.key], limit: 1);
+      if (existing.isNotEmpty) continue;
+      var order = 1;
+      for (final (name, unit, qty) in entry.value) {
+        await db.insert('presets', {
+          'mode': entry.key,
+          'name': name,
+          'item_name': name,
+          'unit': unit,
+          'unit_price': 0,
+          'default_qty': qty,
+          'sort_order': order++,
+        });
+      }
+    }
+  }
+
+  /// Keeps a copy of the old database file before it is migrated.
+  Future<void> _backupBeforeUpgrade(String path) async {
+    try {
+      if (!await databaseExists(path)) return;
+      final old = await openReadOnlyDatabase(path);
+      final version = await old.getVersion();
+      await old.close();
+      if (version < _databaseVersion) {
+        await File(path).copy('$path.v$version.bak');
+      }
+    } catch (_) {
+      // The migration itself is transactional, so a failed copy is not fatal.
+    }
+  }
+
+  /// Unreturned rental units per customer and item. Returns consume the
+  /// oldest loan first; returns with an unknown name apply to any item.
+  Future<Map<int, List<RentalLot>>> getRentalLots() async {
+    final db = await database;
+    final rows = await db.query('transactions',
+        where: 'mode = ? AND customer_id IS NOT NULL AND type IN (?, ?)',
+        whereArgs: [
+          BusinessMode.rental.name,
+          TransactionType.containerIn.value,
+          TransactionType.containerOut.value,
+        ],
+        orderBy: 'created_at, id');
+    final byCustomer = <int, List<Transaction>>{};
+    for (final row in rows) {
+      final t = Transaction.fromMap(row);
+      byCustomer.putIfAbsent(t.customerId!, () => []).add(t);
+    }
+    String key(String s) => s.trim().toLowerCase();
+    return byCustomer.map((id, list) {
+      final loans = list
+          .where((t) => t.type == TransactionType.containerIn)
+          .map((t) => RentalLot(t.itemName, t.quantity.round(), t.dueAt))
+          .toList();
+      final returned = <String, int>{};
+      for (final t in list.where((t) => t.type == TransactionType.containerOut)) {
+        returned.update(key(t.itemName), (v) => v + t.quantity.round(),
+            ifAbsent: () => t.quantity.round());
+      }
+      int consume(RentalLot lot, int amount) {
+        final used = amount < lot.count ? amount : lot.count;
+        lot.count -= used;
+        return amount - used;
+      }
+
+      var unmatched = 0;
+      returned.forEach((name, amount) {
+        var left = amount;
+        for (final lot in loans.where((l) => key(l.item) == name)) {
+          if (left > 0) left = consume(lot, left);
+        }
+        unmatched += left;
+      });
+      for (final lot in loans) {
+        if (unmatched > 0) unmatched = consume(lot, unmatched);
+      }
+
+      // Merge lots of the same item, keeping the earliest deadline.
+      final merged = <String, RentalLot>{};
+      for (final lot in loans.where((l) => l.count > 0)) {
+        final m = merged[key(lot.item)];
+        if (m == null) {
+          merged[key(lot.item)] = lot;
+        } else {
+          m.count += lot.count;
+          final due = lot.due;
+          if (due != null && (m.due == null || due.compareTo(m.due!) < 0)) {
+            m.due = due;
+          }
+        }
+      }
+      return MapEntry(id, merged.values.toList());
+    });
   }
 
   static const String _changeLogTable = '''
@@ -133,7 +316,7 @@ class DatabaseHelper {
         name              TEXT    NOT NULL,
         phone             TEXT,
         address           TEXT,
-        mode              TEXT    NOT NULL CHECK (mode IN ('galon', 'laundry', 'katering')),
+        mode              TEXT    NOT NULL,
         container_balance INTEGER NOT NULL DEFAULT 0,
         gallon_balance    INTEGER NOT NULL DEFAULT 0,
         debt              INTEGER NOT NULL DEFAULT 0,
@@ -147,7 +330,7 @@ class DatabaseHelper {
       CREATE TABLE transactions (
         id             INTEGER PRIMARY KEY AUTOINCREMENT,
         customer_id    INTEGER REFERENCES customers(id) ON DELETE SET NULL,
-        mode           TEXT    NOT NULL CHECK (mode IN ('galon', 'laundry', 'katering')),
+        mode           TEXT    NOT NULL,
         type           TEXT    NOT NULL CHECK (type IN ('penjualan', 'piutang', 'pelunasan', 'setor_tabung', 'retur_tabung')),
         item_name      TEXT    NOT NULL,
         quantity       REAL    NOT NULL DEFAULT 1,
@@ -156,6 +339,7 @@ class DatabaseHelper {
         total_price    INTEGER NOT NULL,
         payment_method TEXT    CHECK (payment_method IN ('tunai', 'qris', 'transfer')),
         note           TEXT,
+        due_at         TEXT,
         created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
       )
     ''');
@@ -163,7 +347,7 @@ class DatabaseHelper {
     batch.execute('''
       CREATE TABLE presets (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
-        mode        TEXT    NOT NULL CHECK (mode IN ('galon', 'laundry', 'katering')),
+        mode        TEXT    NOT NULL,
         name        TEXT    NOT NULL,
         item_name   TEXT    NOT NULL,
         unit        TEXT    NOT NULL,
@@ -198,6 +382,7 @@ class DatabaseHelper {
     batch.execute(_changeLogTable);
 
     await batch.commit(noResult: true);
+    await _seedNewModePresets(db);
   }
 
   /// Additive migrations only (AGENTS.md §2.3). Version 1 has nothing to
@@ -215,6 +400,13 @@ class DatabaseHelper {
     if (oldVersion < 3) {
       await db.execute('ALTER TABLE customers '
           'ADD COLUMN gallon_balance INTEGER NOT NULL DEFAULT 0');
+    }
+    if (oldVersion < 4) {
+      await _dropModeChecks(db);
+      await _seedNewModePresets(db);
+    }
+    if (oldVersion < 5) {
+      await db.execute('ALTER TABLE transactions ADD COLUMN due_at TEXT');
     }
   }
 
@@ -351,7 +543,12 @@ class DatabaseHelper {
   ///
   /// Non-sale types require [Transaction.customerId]; otherwise an
   /// [ArgumentError] is thrown and nothing is written.
-  Future<int> insertTransaction(Transaction tx, {Customer? newCustomer}) async {
+  Future<int> insertTransaction(
+    Transaction tx, {
+    Customer? newCustomer,
+    List<Transaction> extras = const [],
+    int downPayment = 0,
+  }) async {
     final db = await database;
     return db.transaction((txn) async {
       // A new customer is created in the same SQLite transaction, so a failed
@@ -379,9 +576,39 @@ class DatabaseHelper {
         if (exceeds) throw BalanceException();
       }
 
-      final id = await txn.insert(
-          'transactions', tx.toMap()..['customer_id'] = customerId);
+      // Rows saved together share one timestamp so a receipt can group them.
+      final now = _formatDateTime(DateTime.now());
+      Future<int> add(Transaction row) => txn.insert(
+          'transactions',
+          row.toMap()
+            ..['customer_id'] = customerId
+            ..['created_at'] = now);
+
+      final id = await add(tx);
+      var extraDebt = 0;
+      for (final row in extras) {
+        await add(row);
+        extraDebt += row.unpaidAmount;
+      }
       if (customerId == null) return id;
+
+      if (downPayment > 0 && tx.type == TransactionType.credit) {
+        await add(Transaction(
+          mode: tx.mode,
+          type: TransactionType.repayment,
+          itemName: AppLang.t('DP ${tx.itemName}', 'Down payment ${tx.itemName}'),
+          quantity: 1,
+          unit: 'kali',
+          unitPrice: downPayment,
+          totalPrice: downPayment,
+          paymentMethod: PaymentMethod.cash,
+        ));
+        extraDebt -= downPayment;
+      }
+      if (extraDebt != 0) {
+        await txn.rawUpdate('UPDATE customers SET debt = debt + ? WHERE id = ?',
+            [extraDebt, customerId]);
+      }
 
       switch (tx.type) {
         case TransactionType.credit:
@@ -590,7 +817,9 @@ class DatabaseHelper {
                   customerId: old.customerId,
                   mode: old.mode,
                   type: TransactionType.containerOut,
-                  itemName: AppLang.t('Koreksi pinjaman', 'Loan correction'),
+                  itemName: old.mode == BusinessMode.rental
+                      ? old.itemName
+                      : AppLang.t('Koreksi pinjaman', 'Loan correction'),
                   quantity: -count.toDouble(),
                   unit: old.unit,
                   unitPrice: 0,
@@ -607,7 +836,9 @@ class DatabaseHelper {
                     : TransactionType.containerOut,
                 itemName: money > 0
                     ? AppLang.t('Pengembalian uang', 'Refund')
-                    : AppLang.t('Koreksi pinjaman', 'Loan correction'),
+                    : old.mode == BusinessMode.rental
+                        ? old.itemName
+                        : AppLang.t('Koreksi pinjaman', 'Loan correction'),
                 quantity: money > 0 ? 1 : -count.toDouble(),
                 unit: money > 0 ? 'kali' : old.unit,
                 unitPrice: -money,
@@ -622,7 +853,8 @@ class DatabaseHelper {
             where: 'id = ?', whereArgs: [old.customerId]);
       }
       String describe(Transaction t) =>
-          '${t.type.label}: ${t.itemName}, ${t.quantity} ${t.unit}, Rp ${t.totalPrice}';
+          '${t.type.label}: ${t.itemName}, ${t.quantity} ${t.unit}, Rp ${t.totalPrice}'
+          '${t.dueAt == null ? '' : ', ${AppLang.t('tempo', 'due')} ${t.dueAt}'}';
       await txn.insert('change_log', {
         'mode': old.mode.name,
         'action': updated == null ? 'void' : 'edit',
@@ -796,7 +1028,7 @@ class DatabaseHelper {
 
     final rows = await db.query(
       'transactions',
-      columns: ['type', 'total_price', 'payment_method'],
+      columns: ['type', 'total_price', 'payment_method', 'unit', 'quantity'],
       where: 'mode = ? AND created_at >= ? AND created_at < ?',
       whereArgs: [
         mode.name,
@@ -809,7 +1041,16 @@ class DatabaseHelper {
     var salesTotal = 0;
     var collected = 0;
     var debtAdded = 0;
+    var serviceCount = 0;
+    final countedUnit = mode == BusinessMode.pangkas
+        ? 'kepala'
+        : mode == BusinessMode.steam
+            ? 'unit'
+            : null;
     for (final row in rows) {
+      if (row['unit'] == countedUnit) {
+        serviceCount += (row['quantity'] as num).round();
+      }
       final type = TransactionType.fromValue(row['type'] as String);
       final amount = row['total_price'] as int;
       switch (type) {
@@ -840,6 +1081,7 @@ class DatabaseHelper {
       debtAdded: debtAdded,
       debtOutstanding: await getTotalDebt(mode),
       containersLent: await getLentContainerCount(mode),
+      serviceCount: serviceCount,
     );
   }
 

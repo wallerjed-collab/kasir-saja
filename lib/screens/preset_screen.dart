@@ -76,8 +76,9 @@ class _PresetScreenState extends State<PresetScreen> {
                 decoration:
                     InputDecoration(labelText: AppLang.t('Satuan', 'Unit')),
                 items: [
-                  for (final u in ['galon', 'tabung', 'kg', 'porsi', 'pcs'])
-                    DropdownMenuItem(value: u, child: Text(u)),
+                  for (final u in {...widget.mode.units, unit})
+                    DropdownMenuItem(
+                        value: u, child: Text(BusinessMode.unitLabel(u))),
                 ],
                 onChanged: (v) => unit = v ?? unit,
               ),
@@ -171,7 +172,7 @@ class _PresetScreenState extends State<PresetScreen> {
             ListTile(
               title: Text(p.itemName),
               subtitle: Text(
-                  '${formatRupiah(p.unitPrice)} / ${p.unit} • ${formatQuantity(p.defaultQty)}'),
+                  '${formatRupiah(p.unitPrice)} / ${BusinessMode.unitLabel(p.unit)} • ${formatQuantity(p.defaultQty)}'),
               onTap: () => _edit(p),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline),

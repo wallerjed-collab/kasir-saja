@@ -1,5 +1,7 @@
 import 'detail_sheets.dart';
 import '../utils/app_lang.dart';
+import '../utils/shop_profile.dart';
+import 'profile_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -61,21 +63,39 @@ class _HomeScreenState extends State<HomeScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Kasir saja • ${widget.mode.label}'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(ShopProfile.name, overflow: TextOverflow.ellipsis),
+            Text(widget.mode.label,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+          ],
+        ),
         actions: [
           IconButton(
-            onPressed: () => showChangeLogSheet(context, widget.mode),
-            icon: const Icon(Icons.manage_history),
-            tooltip: AppLang.t('Riwayat Ubah & Batal', 'Edit & Void History'),
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: AppLang.t('Pengaturan Toko', 'Shop Settings'),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (ctx) => ProfileScreen(onDone: () => Navigator.pop(ctx)),
+                ),
+              );
+              if (mounted) setState(() {});
+            },
           ),
-          TextButton(
-            onPressed: AppLang.toggle,
-            child: Text(AppLang.isEn ? 'ID' : 'EN'),
-          ),
-          IconButton(
-            onPressed: widget.onSwitchMode,
-            icon: const Icon(Icons.swap_horiz),
-            tooltip: AppLang.t('Ganti Mode', 'Switch Mode'),
+          PopupMenuButton<String>(
+            onSelected: (v) {
+              if (v == 'log') showChangeLogSheet(context, widget.mode);
+              if (v == 'lang') AppLang.toggle();
+              if (v == 'mode') widget.onSwitchMode();
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'log', child: Text(AppLang.t('Riwayat Ubah & Batal', 'Edit & Void History'))),
+              PopupMenuItem(value: 'lang', child: Text(AppLang.t('English', 'Bahasa Indonesia'))),
+              PopupMenuItem(value: 'mode', child: Text(AppLang.t('Ganti Mode', 'Switch Mode'))),
+            ],
           ),
         ],
         bottom: TabBar(
@@ -195,10 +215,24 @@ class _SummaryContent extends StatelessWidget {
         caption: AppLang.t('baru hari ini ${formatRupiah(summary.debtAdded)}', 'new today ${formatRupiah(summary.debtAdded)}'),
         color: Colors.deepOrange,
       ),
-      if (mode == BusinessMode.galon)
+      if (mode == BusinessMode.pangkas || mode == BusinessMode.steam)
+        _StatCard(
+          icon: Icons.groups_outlined,
+          label: mode == BusinessMode.steam
+              ? AppLang.t('Kendaraan hari ini', 'Vehicles today')
+              : AppLang.t('Pelanggan hari ini', 'Customers today'),
+          value: '${summary.serviceCount}',
+          caption: mode == BusinessMode.steam
+              ? AppLang.t('unit dicuci', 'washed')
+              : AppLang.t('kepala dilayani', 'heads served'),
+          color: theme.colorScheme.tertiary,
+        ),
+      if (mode.tracksLoans)
         _StatCard(
           icon: Icons.inventory_2_outlined,
-          label: AppLang.t('Galon/tabung dipinjam', 'Containers lent'),
+          label: mode == BusinessMode.rental
+              ? AppLang.t('Unit disewa', 'Units out')
+              : AppLang.t('Galon/tabung dipinjam', 'Containers lent'),
           value: '${summary.containersLent} unit',
           caption: AppLang.t('belum dikembalikan', 'not yet returned'),
           color: theme.colorScheme.tertiary,
@@ -531,7 +565,7 @@ class _HistoryTabState extends State<_HistoryTab>
               title: Text(tx.itemName),
               subtitle: Text(
                 '${tx.type.label} • ${formatQuantity(tx.quantity)} '
-                '${tx.unit}$datePart',
+                '${BusinessMode.unitLabel(tx.unit)}$datePart',
               ),
               trailing: Text(
                 tx.totalPrice != 0 ? formatRupiah(tx.totalPrice) : '—',
@@ -682,7 +716,9 @@ class _CustomerBadges extends StatelessWidget {
     if (customer.containerBalance > 0) {
       badges.add(
         _Badge(
-          text: AppLang.t('${customer.containerBalance} tabung', '${customer.containerBalance} container(s)'),
+          text: customer.mode == BusinessMode.rental
+              ? '${customer.containerBalance} unit'
+              : AppLang.t('${customer.containerBalance} tabung', '${customer.containerBalance} cylinder(s)'),
           color: theme.colorScheme.tertiaryContainer,
           textColor: theme.colorScheme.onTertiaryContainer,
         ),

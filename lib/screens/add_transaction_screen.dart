@@ -9,6 +9,8 @@ import '../models/transaction.dart';
 import '../utils/app_lang.dart';
 import '../utils/currency_formatter.dart';
 import 'preset_screen.dart';
+import 'qris_screen.dart';
+import '../utils/shop_profile.dart';
 
 class AddTransactionScreen extends StatefulWidget {
   const AddTransactionScreen({super.key, required this.mode});
@@ -20,7 +22,6 @@ class AddTransactionScreen extends StatefulWidget {
 }
 
 class _AddTransactionScreenState extends State<AddTransactionScreen> {
-  static const List<String> _units = ['galon', 'tabung', 'kg', 'porsi', 'pcs'];
   static const int _newCustomerSentinel = -1;
 
   final TextEditingController _nameController = TextEditingController();
@@ -35,6 +36,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   int? _customerId;
   String _kind = 'galon';
+  final Set<int> _addons = {};
+  final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _partNameController = TextEditingController();
+  final TextEditingController _partPriceController = TextEditingController();
+  final TextEditingController _dpController = TextEditingController();
   bool _feeUnpaid = false;
   final TextEditingController _feeController = TextEditingController();
 
@@ -46,6 +52,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   void initState() {
     super.initState();
     _unit = widget.mode.defaultUnit;
+    if (widget.mode == BusinessMode.rental) _kind = 'unit';
     _loadLookups();
   }
 
@@ -53,6 +60,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   void dispose() {
     _nameController.dispose();
     _feeController.dispose();
+    _noteController.dispose();
+    _partNameController.dispose();
+    _partPriceController.dispose();
+    _dpController.dispose();
     _qtyController.dispose();
     _priceController.dispose();
     _amountController.dispose();
@@ -65,10 +76,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     final db = DatabaseHelper.instance;
     final customers = await db.getCustomers(mode: widget.mode);
     final presets = await db.getPresets(mode: widget.mode);
+    final lots = widget.mode == BusinessMode.rental
+        ? await db.getRentalLots()
+        : <int, List<RentalLot>>{};
     if (!mounted) return;
     setState(() {
       _customers = customers;
       _presets = presets;
+      _lots = lots;
     });
   }
 
@@ -86,11 +101,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     setState(() {
       _nameController.text = preset.itemName;
       _unit = preset.unit;
-      _priceController.text = '${preset.unitPrice}';
+      _priceController.text =
+          preset.unitPrice > 0 ? '${preset.unitPrice}' : '';
       _qtyController.text = formatQuantity(preset.defaultQty);
       // Keep "Kasbon" if the cashier already chose it.
       if (_type != TransactionType.credit) _type = TransactionType.sale;
     });
+    // Barber services are saved with a single tap once a price is set.
+    if (widget.mode == BusinessMode.pangkas &&
+        preset.unit == 'kepala' &&
+        preset.unitPrice > 0 &&
+        _type == TransactionType.sale) {
+      _save();
+    }
   }
 
   void _bumpQuantity(double delta) {
@@ -99,6 +122,23 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   }
 
   String _autoName = '';
+  Map<int, List<RentalLot>> _lots = {};
+  DateTime? _due;
+
+  Future<void> _pickDue() async {
+    final now = DateTime.now();
+    final date = await showDatePicker(
+        context: context,
+        initialDate: _due ?? now,
+        firstDate: now,
+        lastDate: DateTime(now.year + 2));
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+        context: context, initialTime: TimeOfDay.fromDateTime(_due ?? now));
+    if (time == null || !mounted) return;
+    setState(() => _due = DateTime(
+        date.year, date.month, date.day, time.hour, time.minute));
+  }
 
   void _changeType(TransactionType type) {
     setState(() {
@@ -122,6 +162,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   int get _fee => _type == TransactionType.containerIn
       ? int.tryParse(_feeController.text) ?? 0
       : 0;
+
+  bool _isAddon(Preset p) =>
+      widget.mode == BusinessMode.steam && p.unit == 'paket';
+
+  int get _partPrice => widget.mode == BusinessMode.servis
+      ? int.tryParse(_partPriceController.text) ?? 0
+      : 0;
+
+  int get _extrasTotal => _presets
+      .where((p) => _addons.contains(p.id))
+      .fold(_partPrice, (sum, p) => sum + p.unitPrice);
 
   Widget _choice(String label, bool selected, VoidCallback onTap) =>
       ChoiceChip(label: Text(label), selected: selected, onSelected: (_) => onTap());
@@ -162,13 +213,36 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           ? AppLang.t('Pinjam $_kind', 'Lend ${_kind == 'galon' ? 'gallon' : 'gas cylinder'}')
           : AppLang.t('$_kind kembali', '${_kind == 'galon' ? 'gallon' : 'gas cylinder'} returned');
     }
-    final name = isLoanType ? _autoName : _nameController.text.trim();
+    final typed = _nameController.text.trim();
+    final name = isLoanType &&
+            (widget.mode != BusinessMode.rental || typed.isEmpty)
+        ? _autoName
+        : typed;
     if (name.isEmpty) {
       _showError(AppLang.t('Nama item wajib diisi.', 'Item name is required.'));
       return;
     }
 
+    if (widget.mode == BusinessMode.rental && isLoanType) {
+      if (typed.isEmpty) {
+        _showError(AppLang.t('Isi nama unit yang disewa.', 'Enter the rented item name.'));
+        return;
+      }
+      if (_type == TransactionType.containerOut) {
+        final count = int.tryParse(_qtyController.text) ?? 0;
+        final held = (_lots[_customerId] ?? const <RentalLot>[]).any((l) =>
+            l.item.trim().toLowerCase() == typed.toLowerCase() &&
+            l.count >= count);
+        if (!held) {
+          _showError(AppLang.t('Pilih unit yang sedang disewa pelanggan ini, sesuai jumlahnya.', 'Pick a unit this customer holds, within its count.'));
+          return;
+        }
+      }
+    }
     final Transaction tx;
+    final extras = <Transaction>[];
+    var downPayment = 0;
+    final note = _noteController.text.trim();
     switch (_type) {
       case TransactionType.sale:
       case TransactionType.credit:
@@ -188,7 +262,33 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           unitPrice: price,
           totalPrice: (qty * price).round(),
           paymentMethod: _type == TransactionType.sale ? _paymentMethod : null,
+          note: note.isEmpty ? null : note,
         );
+        Transaction extra(String item, String unit, int amount) => Transaction(
+              mode: widget.mode,
+              type: _type,
+              itemName: item,
+              quantity: 1,
+              unit: unit,
+              unitPrice: amount,
+              totalPrice: amount,
+              paymentMethod: tx.paymentMethod,
+            );
+        for (final p in _presets.where((p) => _addons.contains(p.id))) {
+          extras.add(extra(p.itemName, p.unit, p.unitPrice));
+        }
+        if (_partPrice > 0) {
+          final part = _partNameController.text.trim();
+          extras.add(extra(part.isEmpty ? 'Sparepart' : part, 'pcs', _partPrice));
+        }
+        if (widget.mode == BusinessMode.rental &&
+            _type == TransactionType.credit) {
+          downPayment = int.tryParse(_dpController.text) ?? 0;
+          if (downPayment >= tx.totalPrice) {
+            _showError(AppLang.t('DP harus lebih kecil dari total. Bila dibayar penuh, pilih Lunas.', 'Down payment must be below the total. If paid in full, choose Paid.'));
+            return;
+          }
+        }
       case TransactionType.repayment:
         final amount = int.tryParse(_amountController.text) ?? 0;
         if (amount <= 0) {
@@ -225,12 +325,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           paymentMethod: _type == TransactionType.containerIn && !_feeUnpaid
               ? _paymentMethod
               : null,
+          dueAt: widget.mode == BusinessMode.rental &&
+                  _type == TransactionType.containerIn
+              ? _due?.toString().substring(0, 19)
+              : null,
         );
     }
 
     setState(() => _saving = true);
     try {
-      await DatabaseHelper.instance.insertTransaction(tx, newCustomer: newCustomer);
+      await DatabaseHelper.instance.insertTransaction(tx,
+          newCustomer: newCustomer,
+          extras: extras,
+          downPayment: downPayment);
       if (!mounted) return;
       Navigator.pop(context, true);
     } catch (error) {
@@ -248,7 +355,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   Widget build(BuildContext context) {
     final isLineItem =
         _type == TransactionType.sale || _type == TransactionType.credit;
-    final total = (_quantity * _unitPrice).round();
+    final total = (_quantity * _unitPrice).round() + _extrasTotal;
 
     return Scaffold(
       appBar: AppBar(
@@ -286,26 +393,42 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final preset in _presets)
+              for (final preset in _presets.where((p) => !_isAddon(p)))
                 ActionChip(
                   label: Text(
                     '${preset.itemName} (${formatRupiah(preset.unitPrice)})',
                   ),
                   onPressed: () => _applyPreset(preset),
                 ),
+              for (final preset in _presets.where(_isAddon))
+                FilterChip(
+                  label: Text('+ ${preset.itemName} (${formatRupiah(preset.unitPrice)})'),
+                  selected: _addons.contains(preset.id),
+                  onSelected: preset.unitPrice == 0
+                      ? null
+                      : (on) => setState(() => on
+                          ? _addons.add(preset.id!)
+                          : _addons.remove(preset.id)),
+                ),
             ],
           ),
           const SizedBox(height: 16),
-          if (widget.mode == BusinessMode.galon) ...[
+          if (widget.mode.tracksLoans) ...[
             Wrap(
               spacing: 8,
               children: [
-                _choice(AppLang.t('Jual', 'Sell'), isLineItem,
+                _choice(widget.mode == BusinessMode.rental
+                    ? AppLang.t('Sewa', 'Rent')
+                    : AppLang.t('Jual', 'Sell'), isLineItem,
                     () => _changeType(TransactionType.sale)),
-                _choice(AppLang.t('Pinjam', 'Lend'),
+                _choice(widget.mode == BusinessMode.rental
+                    ? AppLang.t('Pinjam Unit', 'Unit Out')
+                    : AppLang.t('Pinjam', 'Lend'),
                     _type == TransactionType.containerIn,
                     () => _changeType(TransactionType.containerIn)),
-                _choice(AppLang.t('Kembali', 'Return'),
+                _choice(widget.mode == BusinessMode.rental
+                    ? AppLang.t('Unit Kembali', 'Unit Returned')
+                    : AppLang.t('Kembali', 'Return'),
                     _type == TransactionType.containerOut,
                     () => _changeType(TransactionType.containerOut)),
               ],
@@ -323,6 +446,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         _type == TransactionType.credit,
                         () => _changeType(TransactionType.credit)),
                   ]
+                : widget.mode != BusinessMode.galon
+                ? const []
                 : [
                     _choice(AppLang.t('Galon', 'Gallon'), _kind == 'galon',
                         () => setState(() => _kind = 'galon')),
@@ -393,7 +518,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               ),
             ),
           ],
-          if (isLineItem) ...[
+          if (isLineItem || widget.mode == BusinessMode.rental) ...[
             const SizedBox(height: 12),
             TextField(
               controller: _nameController,
@@ -451,10 +576,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         border: const OutlineInputBorder(),
                       ),
                       items: [
-                        for (final unit in _units)
+                        for (final unit in {...widget.mode.units, _unit})
                           DropdownMenuItem<String>(
                             value: unit,
-                            child: Text(unit),
+                            child: Text(BusinessMode.unitLabel(unit)),
                           ),
                       ],
                       onChanged: (value) {
@@ -517,6 +642,68 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               ),
             ),
           ],
+          if (widget.mode == BusinessMode.rental &&
+              _type == TransactionType.containerOut)
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final lot in _lots[_customerId] ?? const <RentalLot>[])
+                  ActionChip(
+                    label: Text(lot.label),
+                    onPressed: () => setState(() {
+                      _nameController.text = lot.item;
+                      _qtyController.text = '${lot.count}';
+                    }),
+                  ),
+              ],
+            ),
+          if (widget.mode == BusinessMode.rental &&
+              _type == TransactionType.containerIn) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.event),
+              label: Text(_due == null
+                  ? AppLang.t('Atur jatuh tempo (opsional)', 'Set return time (optional)')
+                  : '${AppLang.t('Jatuh tempo', 'Due')}: ${_due.toString().substring(0, 16)}'),
+              onPressed: _pickDue,
+            ),
+          ],
+          if (isLineItem && widget.mode == BusinessMode.servis) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _noteController,
+              decoration: InputDecoration(
+                  labelText: AppLang.t('Kendala / plat nomor / tipe unit', 'Issue / plate / unit type')),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _partNameController,
+              decoration: InputDecoration(
+                  labelText: AppLang.t('Nama sparepart (opsional)', 'Part name (optional)')),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _partPriceController,
+              onChanged: (_) => setState(() {}),
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                  labelText: AppLang.t('Harga sparepart', 'Part price'),
+                  prefixText: 'Rp '),
+            ),
+          ],
+          if (_type == TransactionType.credit &&
+              widget.mode == BusinessMode.rental) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _dpController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                  labelText: AppLang.t('DP dibayar tunai (opsional)', 'Cash down payment (optional)'),
+                  prefixText: 'Rp '),
+            ),
+          ],
           if (_type == TransactionType.containerIn) ...[
             const SizedBox(height: 12),
             TextField(
@@ -547,6 +734,27 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             Text(
               '${AppLang.t('Total sewa', 'Total fee')}: ${formatRupiah(_quantity.round() * _fee)}',
               style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ],
+          if (_type == TransactionType.sale && ShopProfile.qris.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.qr_code),
+              label: Text(AppLang.t('Bayar QRIS', 'Pay with QRIS')),
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      final amount =
+                          (_quantity * _unitPrice).round() + _extrasTotal;
+                      if (_nameController.text.trim().isEmpty || amount <= 0) {
+                        _showError(AppLang.t('Isi item dan harga dulu.', 'Enter the item and price first.'));
+                        return;
+                      }
+                      if (await QrisScreen.show(context, amount) && mounted) {
+                        setState(() => _paymentMethod = PaymentMethod.qris);
+                        await _save();
+                      }
+                    },
             ),
           ],
           const SizedBox(height: 20),

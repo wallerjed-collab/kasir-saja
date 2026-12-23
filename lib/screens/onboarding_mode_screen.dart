@@ -89,6 +89,26 @@ class _ModeCard extends StatelessWidget {
           Icons.rice_bowl_outlined,
           AppLang.t('Catat penjualan katering harian per porsi', 'Record daily catering sales per portion'),
         ),
+      BusinessMode.warung => (
+          Icons.storefront_outlined,
+          AppLang.t('Barang harian, buku kasbon, rekap penjualan', 'Daily goods, credit book, sales recap'),
+        ),
+      BusinessMode.servis => (
+          Icons.build_outlined,
+          AppLang.t('Jasa + sparepart, catatan unit, info selesai', 'Labour + parts, unit notes, ready notice'),
+        ),
+      BusinessMode.pangkas => (
+          Icons.content_cut,
+          AppLang.t('Layanan sekali ketuk dan omzet harian', 'One-tap services and daily takings'),
+        ),
+      BusinessMode.steam => (
+          Icons.local_car_wash_outlined,
+          AppLang.t('Jenis kendaraan, paket tambahan, rekap harian', 'Vehicle type, add-ons, daily count'),
+        ),
+      BusinessMode.rental => (
+          Icons.videogame_asset_outlined,
+          AppLang.t('Sewa konsol, kendaraan, tenda, atau alat', 'Rent consoles, vehicles, tents or gear'),
+        ),
     };
 
     return Card(

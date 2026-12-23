@@ -1,0 +1,60 @@
+import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import '../utils/app_lang.dart';
+import '../utils/currency_formatter.dart';
+import '../utils/qris.dart';
+import '../utils/shop_profile.dart';
+
+/// Shows a QR with the amount locked in. Pops `true` once the cashier has
+/// confirmed the money arrived (the app cannot check this itself).
+class QrisScreen extends StatelessWidget {
+  const QrisScreen({super.key, required this.amount});
+
+  final int amount;
+
+  static Future<bool> show(BuildContext context, int amount) async =>
+      await Navigator.push<bool>(
+          context,
+          MaterialPageRoute<bool>(
+              builder: (_) => QrisScreen(amount: amount))) ==
+      true;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(title: Text(ShopProfile.name)),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          Text(formatRupiah(amount),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black)),
+          Center(
+            child: QrImageView(
+              data: Qris.withAmount(ShopProfile.qris, amount),
+              size: 300,
+              backgroundColor: Colors.white,
+            ),
+          ),
+          Text(
+            AppLang.t(
+                'Pastikan uang sudah masuk di aplikasi merchant atau bank Anda sebelum menekan tombol.',
+                'Check your merchant or bank app before confirming.'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.black87),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(AppLang.t('Uang Sudah Masuk', 'Payment Received')),
+          ),
+        ],
+      ),
+    );
+  }
+}

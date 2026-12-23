@@ -1,4 +1,6 @@
 import 'detail_sheets.dart';
+import 'qris_screen.dart';
+import '../utils/shop_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -31,6 +33,7 @@ class _DueListScreenState extends State<DueListScreen> {
   List<Customer> _customers = [];
   Map<int, List<Transaction>> _creditHistoryByCustomer = {};
   bool _busy = false;
+  Map<int, List<RentalLot>> _lots = {};
 
   @override
   void initState() {
@@ -67,9 +70,17 @@ class _DueListScreenState extends State<DueListScreen> {
         }
       }
 
+      final lots = widget.mode == BusinessMode.rental
+          ? await DatabaseHelper.instance.getRentalLots()
+          : <int, List<RentalLot>>{};
+      bool isLate(Customer c) => (lots[c.id] ?? const []).any((l) => l.isOverdue);
+      // Overdue rentals first.
+      final ordered = [...filtered.where(isLate), ...filtered.where((c) => !isLate(c))];
+
       if (!mounted) return;
       setState(() {
-        _customers = filtered;
+        _lots = lots;
+        _customers = ordered;
         _creditHistoryByCustomer = historyMap;
         _isLoading = false;
       });
@@ -89,7 +100,7 @@ class _DueListScreenState extends State<DueListScreen> {
     }
   }
 
-  Future<void> _settleDebt(Customer customer, {int? customAmount}) async {
+  Future<void> _settleDebt(Customer customer, {int? customAmount, PaymentMethod method = PaymentMethod.cash}) async {
     if (customer.id == null || customer.debt <= 0) return;
     final payAmount = customAmount ?? customer.debt;
 
@@ -104,7 +115,7 @@ class _DueListScreenState extends State<DueListScreen> {
       unit: 'kali',
       unitPrice: payAmount,
       totalPrice: payAmount,
-      paymentMethod: PaymentMethod.cash,
+      paymentMethod: method,
       note: AppLang.t('Dibayar dari Tab Piutang', 'Paid from Receivables tab'),
     );
 
@@ -172,14 +183,15 @@ class _DueListScreenState extends State<DueListScreen> {
   }
 
   Future<void> _returnContainers(
-      Customer customer, String unit, int count) async {
+      Customer customer, String unit, int count, {String? item}) async {
     if (customer.id == null || count <= 0) return;
 
     final tx = Transaction(
       customerId: customer.id,
       mode: widget.mode,
       type: TransactionType.containerOut,
-      itemName: AppLang.t('$unit kembali (${customer.name})', '$unit returned (${customer.name})'),
+      itemName: item ??
+          AppLang.t('$unit kembali (${customer.name})', '$unit returned (${customer.name})'),
       quantity: count.toDouble(),
       unit: unit,
       unitPrice: 0,
@@ -259,6 +271,7 @@ class _DueListScreenState extends State<DueListScreen> {
                     itemCount: _customers.length,
                     itemBuilder: (context, index) {
                       final c = _customers[index];
+                      final lots = _lots[c.id] ?? const <RentalLot>[];
                       final txHistory = _creditHistoryByCustomer[c.id] ?? const [];
                       final latestItems = txHistory
                           .where((t) => t.type == TransactionType.credit)
@@ -323,11 +336,21 @@ class _DueListScreenState extends State<DueListScreen> {
                                 Padding(
                                   padding: const EdgeInsets.only(top: 6),
                                   child: Text(
-                                    '${AppLang.t('Dipinjam', 'Lent')}: ${c.gallonBalance} galon • ${c.containerBalance} tabung',
+                                    widget.mode == BusinessMode.rental
+                                        ? '${AppLang.t('Unit disewa', 'Units out')}: ${c.containerBalance}'
+                                        : '${AppLang.t('Dipinjam', 'Lent')}: ${c.gallonBalance} galon • ${c.containerBalance} tabung',
                                     style: TextStyle(
                                       color: Colors.orange.shade800,
                                       fontWeight: FontWeight.w600,
                                     ),
+                                  ),
+                                ),
+                              for (final lot in lots)
+                                Text(
+                                  '${lot.isOverdue ? AppLang.t('TERLAMBAT • ', 'OVERDUE • ') : ''}${lot.label}',
+                                  style: TextStyle(
+                                    color: lot.isOverdue ? Colors.red.shade700 : null,
+                                    fontWeight: lot.isOverdue ? FontWeight.bold : null,
                                   ),
                                 ),
                               const Divider(height: 20),
@@ -341,9 +364,13 @@ class _DueListScreenState extends State<DueListScreen> {
                                       foregroundColor: Colors.white,
                                     ),
                                     icon: const Icon(Icons.chat, size: 18),
-                                    label: Text(AppLang.t('Kirim WA', 'Send WA')),
+                                    label: Text(widget.mode == BusinessMode.rental
+                                        ? AppLang.t('Kirim WA Pengingat', 'Send WA Reminder')
+                                        : AppLang.t('Kirim WA', 'Send WA')),
                                     onPressed: () async {
-                                      final summaryText = latestItems.isNotEmpty
+                                      final summaryText = lots.isNotEmpty
+                                          ? lots.map((l) => l.label).join(', ')
+                                          : latestItems.isNotEmpty
                                           ? latestItems.replaceAll('\n', ', ')
                                           : '${AppLang.t('Layanan', 'Service')} ${widget.mode.name}';
                                       final msg = WaHelper.buildReminderMessage(
@@ -372,6 +399,16 @@ class _DueListScreenState extends State<DueListScreen> {
                                     },
                                   ),
                                   if (c.debt > 0) ...[
+                                    if (ShopProfile.qris.isNotEmpty)
+                                      OutlinedButton.icon(
+                                        icon: const Icon(Icons.qr_code, size: 18),
+                                        label: Text(AppLang.t('Bayar QRIS', 'Pay with QRIS')),
+                                        onPressed: () async {
+                                          if (await QrisScreen.show(context, c.debt)) {
+                                            await _settleDebt(c, method: PaymentMethod.qris);
+                                          }
+                                        },
+                                      ),
                                     OutlinedButton.icon(
                                       icon: const Icon(Icons.payments_outlined, size: 18),
                                       label: Text(AppLang.t('Cicil / Bayar', 'Pay Part')),
@@ -391,12 +428,17 @@ class _DueListScreenState extends State<DueListScreen> {
                                   ],
                                   for (final (unit, count) in [
                                     ('galon', c.gallonBalance),
-                                    ('tabung', c.containerBalance),
+                                    (
+                                      widget.mode == BusinessMode.rental ? 'unit' : 'tabung',
+                                      c.containerBalance
+                                    ),
                                   ])
-                                    if (count > 0)
+                                    if (count > 0 && widget.mode != BusinessMode.rental)
                                       OutlinedButton.icon(
                                         icon: const Icon(Icons.undo, size: 18),
-                                        label: Text(unit == 'galon'
+                                        label: Text(unit == 'unit'
+                                            ? AppLang.t('Unit Kembali', 'Unit Returned')
+                                            : unit == 'galon'
                                             ? AppLang.t('Galon Kembali', 'Gallons Back')
                                             : AppLang.t('Tabung Kembali', 'Cylinders Back')),
                                         onPressed: () async {
@@ -407,6 +449,18 @@ class _DueListScreenState extends State<DueListScreen> {
                                           }
                                         },
                                       ),
+                                  for (final lot in lots)
+                                    OutlinedButton.icon(
+                                      icon: const Icon(Icons.undo, size: 18),
+                                      label: Text('${AppLang.t('Kembali', 'Returned')}: ${lot.item} x${lot.count}'),
+                                      onPressed: () async {
+                                        if (await _confirm(AppLang.t(
+                                            '${lot.item} x${lot.count} sudah dikembalikan ${c.name}?',
+                                            '${c.name} returned ${lot.item} x${lot.count}?'))) {
+                                          await _returnContainers(c, 'unit', lot.count, item: lot.item);
+                                        }
+                                      },
+                                    ),
                                 ],
                               ),
                             ],
