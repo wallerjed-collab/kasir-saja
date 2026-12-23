@@ -8,7 +8,7 @@ import '../utils/app_lang.dart';
 /// Developer contacts. An empty value shows as not available.
 const _whatsApp = '';
 const _email = '';
-const _donation = '';
+const _donation = 'https://trakteer.id/kasirsaja/gift';
 const _github = 'https://github.com/edwin11003721195002-ai';
 
 class InfoTab extends StatelessWidget {

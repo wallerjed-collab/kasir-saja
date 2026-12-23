@@ -122,7 +122,7 @@ class DatabaseHelper {
 
   /// Bump this (and write an [DatabaseHelper._onUpgrade] branch) on every
   /// schema change (AGENTS.md §2.3).
-  static const int _databaseVersion = 8;
+  static const int _databaseVersion = 9;
 
   Database? _database;
 
@@ -279,6 +279,62 @@ class DatabaseHelper {
     }
   }
 
+  /// Petty cash; `amount` is positive for money in, negative for money out.
+  static const String _cashTable = '''
+    CREATE TABLE cash_entries (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      mode       TEXT    NOT NULL,
+      amount     INTEGER NOT NULL,
+      note       TEXT    NOT NULL,
+      created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    )
+  ''';
+
+  Future<List<Map<String, Object?>>> getCash(BusinessMode mode) async {
+    final db = await database;
+    return db.query('cash_entries',
+        where: 'mode = ?', whereArgs: [mode.name], orderBy: 'id DESC');
+  }
+
+  Future<int> _cashBalance(DatabaseExecutor txn, BusinessMode mode) async {
+    final rows = await txn.rawQuery(
+        'SELECT COALESCE(SUM(amount), 0) AS total FROM cash_entries '
+        'WHERE mode = ?',
+        [mode.name]);
+    return rows.first['total'] as int;
+  }
+
+  /// Returns false when the entry would make the balance negative.
+  Future<bool> addCash(BusinessMode mode, int amount, String note) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      if (await _cashBalance(txn, mode) + amount < 0) return false;
+      await txn.insert(
+          'cash_entries', {'mode': mode.name, 'amount': amount, 'note': note});
+      return true;
+    });
+  }
+
+  /// Deletes an entry and records it in the change history.
+  Future<bool> deleteCash(BusinessMode mode, int id) async {
+    final db = await database;
+    return db.transaction((txn) async {
+      final rows =
+          await txn.query('cash_entries', where: 'id = ?', whereArgs: [id]);
+      if (rows.isEmpty) return false;
+      final amount = rows.first['amount'] as int;
+      if (await _cashBalance(txn, mode) - amount < 0) return false;
+      await txn.delete('cash_entries', where: 'id = ?', whereArgs: [id]);
+      await txn.insert('change_log', {
+        'mode': mode.name,
+        'action': 'void',
+        'detail':
+            '${AppLang.t('Kas Kecil', 'Petty Cash')}: ${rows.first['note']}, ${formatRupiah(amount)}',
+      });
+      return true;
+    });
+  }
+
   static const String _invoiceTable =
       'CREATE TABLE invoice_seq (day TEXT PRIMARY KEY, seq INTEGER NOT NULL)';
 
@@ -405,6 +461,7 @@ class DatabaseHelper {
 
     batch.execute(_changeLogTable);
     batch.execute(_invoiceTable);
+    batch.execute(_cashTable);
 
     await batch.commit(noResult: true);
     await _seedPresets(db);
@@ -433,6 +490,7 @@ class DatabaseHelper {
       await db.execute('ALTER TABLE transactions ADD COLUMN due_at TEXT');
     }
     if (oldVersion < 7) await _seedPresets(db);
+    if (oldVersion < 9) await db.execute(_cashTable);
     if (oldVersion < 8) {
       await db.execute('ALTER TABLE transactions ADD COLUMN invoice_no TEXT');
       await db.execute('ALTER TABLE presets ADD COLUMN image_path TEXT');

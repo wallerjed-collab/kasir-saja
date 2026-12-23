@@ -5,6 +5,7 @@ import '../utils/app_lang.dart';
 import '../utils/shop_profile.dart';
 import 'profile_screen.dart';
 import 'info_tab.dart';
+import 'cash_screen.dart';
 import 'receipt_screen.dart';
 import '../utils/exit_dialog.dart';
 import '../utils/report_pdf.dart';
@@ -275,6 +276,15 @@ class _SummaryContent extends StatelessWidget {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           children: cards,
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.account_balance_wallet_outlined),
+          label: Text(AppLang.t('Kas Kecil (Masuk & Keluar)', 'Petty Cash (In & Out)')),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => CashScreen(mode: mode)),
+          ),
         ),
       ],
     );
