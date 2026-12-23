@@ -1,3 +1,5 @@
+// The Material deprecation notices from newer Flutter are not actionable yet.
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../models/business_mode.dart';

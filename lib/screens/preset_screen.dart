@@ -1,3 +1,5 @@
+// The Material deprecation notices from newer Flutter are not actionable yet.
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -72,7 +74,7 @@ class _PresetScreenState extends State<PresetScreen> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                value: unit,
+                initialValue: unit,
                 decoration:
                     InputDecoration(labelText: AppLang.t('Satuan', 'Unit')),
                 items: [

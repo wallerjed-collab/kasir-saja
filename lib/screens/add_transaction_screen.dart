@@ -1,3 +1,5 @@
+// The Material deprecation notices from newer Flutter are not actionable yet.
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -469,7 +471,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<int?>(
-            value: _customerId,
+            initialValue: _customerId,
             decoration: InputDecoration(
               labelText: _needsCustomer
                   ? AppLang.t('Pelanggan *', 'Customer *')
@@ -581,7 +583,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   SizedBox(
                     width: 112,
                     child: DropdownButtonFormField<String>(
-                      value: _unit,
+                      initialValue: _unit,
                       decoration: InputDecoration(
                         labelText: AppLang.t('Satuan', 'Unit'),
                         border: const OutlineInputBorder(),

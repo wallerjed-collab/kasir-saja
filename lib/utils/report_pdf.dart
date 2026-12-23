@@ -40,7 +40,7 @@ Future<void> printReport(BusinessMode mode, String period) async {
     maxPages: 2000,
     build: (_) => [
       pw.Text(_latin(ShopProfile.name),
-          style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
+          style: const pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold)),
       if (ShopProfile.contact.isNotEmpty) pw.Text(_latin(ShopProfile.contact)),
       pw.Text(_latin('${AppLang.t('Laporan', 'Report')} ${mode.label} | $range')),
       pw.SizedBox(height: 12),

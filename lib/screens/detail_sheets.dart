@@ -1,3 +1,5 @@
+// The Material deprecation notices from newer Flutter are not actionable yet.
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../db/database_helper.dart';
@@ -138,13 +140,14 @@ Future<void> showTransactionDetailSheet(
                             '${(t.note ?? '').isEmpty ? '' : ' (${t.note})'}')
                         .join('\n');
                   }
+                  if (!ctx.mounted) return;
                   await sendBill(
                     ctx,
                     phone: customer!.phone!,
                     debt: customer.debt,
                     message: (transfer, qris) => WaHelper.buildReminderMessage(
                     status: tx.mode == BusinessMode.servis ? 'SELESAI' : '',
-                    customerName: customer!.name,
+                    customerName: customer.name,
                     serviceType: tx.mode.name,
                     itemsSummary: servisLines.isNotEmpty
                         ? servisLines
@@ -324,7 +327,7 @@ Future<void> _editTransaction(
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<PaymentMethod?>(
-              value: method,
+              initialValue: method,
               decoration: InputDecoration(
                   labelText: AppLang.t('Pembayaran', 'Payment')),
               items: [
