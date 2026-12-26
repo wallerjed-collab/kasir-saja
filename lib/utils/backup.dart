@@ -17,7 +17,7 @@ const String _filePrefix = 'kasir-saja-cadangan-';
 const Set<String> _intColumns = {
   'id', 'customer_id', 'unit_price', 'total_price', 'cash_received', 'debt',
   'container_balance', 'gallon_balance', 'amount', 'seq', 'is_active',
-  'sort_order', 'cost_price', 'cost', 'preset_id',
+  'sort_order', 'cost_price', 'preset_id', 'track_stock',
 };
 
 bool _isBackupKey(String key) =>
@@ -39,7 +39,7 @@ class BackupException implements Exception {
 
 BackupException _invalid() => BackupException(AppLang.t(
     'Berkas ini bukan cadangan Kasir Saja yang utuh.',
-    'This file is not a complete Kasir Saja backup.'));
+    'This file is not a complete Kasir Saja backup.', zh: '此文件不是完整的 Kasir Saja 备份。', nan: '這个檔案毋是完整的 Kasir Saja 備份。'));
 
 /// Writes all data, settings and pictures to one JSON file and opens the
 /// share sheet so the owner can keep it outside this phone.
@@ -114,14 +114,21 @@ Backup _parse(String text) {
   if ((data['schema'] as int) > DatabaseHelper.instance.schemaVersion) {
     throw BackupException(AppLang.t(
         'Cadangan berasal dari versi aplikasi yang lebih baru. Perbarui aplikasi dahulu.',
-        'The backup is from a newer app version. Update the app first.'));
+        'The backup is from a newer app version. Update the app first.', zh: '备份来自更新版本的应用,请先更新应用。', nan: '備份是較新版本的,請先更新 app。'));
   }
-  final modes = {for (final m in BusinessMode.values) m.name};
   final source = data['tables'] as Map<String, dynamic>;
+  // Custom businesses travel with the backup; older files have none.
+  final modes = {
+    for (final m in BusinessMode.builtIn) m.name,
+    for (final row in (source['custom_modes'] ?? const []) as List<dynamic>)
+      (row as Map)['key'],
+  };
   final tables = <String, List<Map<String, Object?>>>{};
   for (final table in DatabaseHelper.backupTables) {
     tables[table] = [
-      for (final item in source[table] as List<dynamic>)
+      for (final item in (table == 'custom_modes'
+          ? source[table] ?? const []
+          : source[table]) as List<dynamic>)
         Map<String, Object?>.from(item as Map),
     ];
     for (final row in tables[table]!) {

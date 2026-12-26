@@ -35,14 +35,14 @@ class _SearchFieldState extends State<SearchField> {
         widget.onChanged(value);
       },
       decoration: InputDecoration(
-        hintText: AppLang.t('Cari nama, item, no. nota', 'Search name, item, no.'),
+        hintText: AppLang.t('Cari nama, item, no. nota', 'Search name, item, no.', zh: '搜索姓名、商品、单号', nan: '揣名、貨、單號'),
         prefixIcon: const Icon(Icons.search),
         isDense: true,
         suffixIcon: _controller.text.isEmpty
             ? null
             : IconButton(
                 icon: const Icon(Icons.close),
-                tooltip: AppLang.t('Hapus', 'Clear'),
+                tooltip: AppLang.t('Hapus', 'Clear', zh: '清除', nan: '清掉'),
                 onPressed: () {
                   _controller.clear();
                   setState(() {});

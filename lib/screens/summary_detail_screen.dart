@@ -8,6 +8,7 @@ import '../models/customer.dart';
 import '../models/transaction.dart';
 import '../utils/app_lang.dart';
 import '../utils/currency_formatter.dart';
+import '../utils/period.dart';
 import 'receipt_screen.dart';
 
 /// Which summary card was tapped.
@@ -21,8 +22,12 @@ typedef _Data = ({
 
 class SummaryDetailScreen extends StatefulWidget {
   const SummaryDetailScreen(
-      {super.key, required this.mode, required this.kind});
+      {super.key,
+      required this.mode,
+      required this.kind,
+      required this.period});
 
+  final Period period;
   final BusinessMode mode;
   final SummaryDetail kind;
 
@@ -35,12 +40,14 @@ class _SummaryDetailScreenState extends State<SummaryDetailScreen> {
 
   Future<_Data> _load() async {
     final db = DatabaseHelper.instance;
-    final now = DateTime.now();
     final all = widget.kind == SummaryDetail.receivable;
     final rows = await db.getTransactions(
       mode: widget.mode,
-      from: all ? null : DateTime(now.year, now.month, now.day),
-      to: all ? null : DateTime(now.year, now.month, now.day, 23, 59, 59),
+      from: all ? null : widget.period.from,
+      // getTransactions includes `to`, the period end is exclusive.
+      to: all
+          ? null
+          : widget.period.to.subtract(const Duration(seconds: 1)),
       limit: 1000000,
     );
     final customers = await db.getCustomers(mode: widget.mode);
@@ -61,7 +68,7 @@ class _SummaryDetailScreenState extends State<SummaryDetailScreen> {
   Widget _tile(Transaction t, Map<int, String> names) => ListTile(
         title: Text(t.itemName),
         subtitle: Text(
-            '${names[t.customerId] ?? AppLang.t('Umum', 'Walk-in')} • ${t.type.label}\n${t.createdAt}'),
+            '${names[t.customerId] ?? AppLang.t('Umum', 'Walk-in', zh: '散客', nan: '過路客')} • ${t.type.label}\n${t.createdAt}'),
         isThreeLine: true,
         trailing: Text(formatRupiah(t.totalPrice)),
         // Payments have no receipt of their own.
@@ -77,13 +84,11 @@ class _SummaryDetailScreenState extends State<SummaryDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final title = switch (widget.kind) {
-      SummaryDetail.sales => widget.mode == BusinessMode.sekolah
-          ? AppLang.t('Administrasi Hari Ini', 'Fees Today')
-          : AppLang.t('Penjualan Hari Ini', 'Sales Today'),
-      SummaryDetail.paid =>
-        AppLang.t('Utang Dibayar Hari Ini', 'Debt Paid Today'),
+      SummaryDetail.sales => widget.mode.summaryLabel(widget.period.name),
+      SummaryDetail.paid => AppLang.t('Cicilan Masuk ${widget.period.name}',
+          'Payments Received ${widget.period.name}', zh: '${widget.period.name}已收分期', nan: '${widget.period.name}收著的錢'),
       SummaryDetail.receivable =>
-        AppLang.t('Rincian Piutang', 'Receivables Detail'),
+        AppLang.t('Rincian Piutang', 'Receivables Detail', zh: '应收明细', nan: '欠數明細'),
     };
     return Scaffold(
       appBar: AppBar(title: Text(title)),
@@ -118,7 +123,7 @@ class _SummaryDetailScreenState extends State<SummaryDetailScreen> {
                 ];
           if (children.isEmpty) {
             return Center(
-                child: Text(AppLang.t('Belum ada data.', 'No data yet.')));
+                child: Text(AppLang.t('Belum ada data.', 'No data yet.', zh: '暂无数据。', nan: '猶無資料。')));
           }
           return ListView(children: children);
         },

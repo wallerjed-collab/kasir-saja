@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../models/preset.dart';
+import 'app_lang.dart';
 import 'currency_formatter.dart';
 import 'preset_names.dart';
 
@@ -38,9 +39,44 @@ class PresetCard extends StatelessWidget {
           title: Text(presetName(preset.itemName),
               style: const TextStyle(
                   color: Colors.black, fontWeight: FontWeight.bold)),
-          subtitle: Text(formatRupiah(preset.unitPrice),
-              style: const TextStyle(color: Colors.black87)),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(formatRupiah(preset.unitPrice),
+                  style: const TextStyle(color: Colors.black87)),
+              if (preset.trackStock) StockBadge(preset: preset),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// Remaining stock; turns into a red warning at the threshold.
+class StockBadge extends StatelessWidget {
+  const StockBadge({super.key, required this.preset});
+
+  final Preset preset;
+
+  @override
+  Widget build(BuildContext context) {
+    final low = preset.isLowStock;
+    final left =
+        '${AppLang.t('Sisa stok', 'Stock', zh: '库存', nan: '存貨')}: ${formatQuantity(preset.stockQty)}';
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: low ? Colors.red.shade700 : Colors.teal.shade50,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        low ? '${AppLang.t('Stok Menipis', 'Low Stock', zh: '库存偏低', nan: '存貨欲無矣')} • $left' : left,
+        style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: low ? Colors.white : Colors.teal.shade900),
       ),
     );
   }

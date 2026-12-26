@@ -15,6 +15,8 @@ import '../models/transaction.dart';
 import 'app_lang.dart';
 import 'currency_formatter.dart';
 import 'date_helper.dart';
+import 'qris_helper.dart';
+import 'receipt_image.dart';
 import 'shop_profile.dart';
 
 /// The built-in PDF font only covers Latin-1.
@@ -32,7 +34,31 @@ List<pw.Widget> _logo() {
   }
 }
 
+/// Used when the text needs glyphs the built-in PDF font does not have.
+Future<void> _printReceiptPicture(Receipt r) async {
+  final picture = await renderReceipt(r, 576);
+  final image = pw.RawImage(
+      bytes: picture.rgba, width: picture.width, height: picture.height);
+  final doc = pw.Document();
+  doc.addPage(pw.Page(
+    pageFormat: PdfPageFormat.roll80,
+    margin: const pw.EdgeInsets.all(10),
+    build: (_) => pw.Image(image),
+  ));
+  await Printing.layoutPdf(
+      onLayout: (_) => doc.save(), name: '${r.number}.pdf');
+}
+
 Future<void> printReceipt(Receipt r) async {
+  final texts = [
+    ShopProfile.name,
+    ShopProfile.contact,
+    r.customer?.name ?? '',
+    for (final t in r.rows) t.itemName,
+  ];
+  if (AppLang.isCjk || texts.any((s) => s.runes.any((c) => c > 255))) {
+    return _printReceiptPicture(r);
+  }
   final doc = pw.Document();
   doc.addPage(pw.Page(
     pageFormat: PdfPageFormat.roll80,
@@ -52,18 +78,32 @@ Future<void> printReceipt(Receipt r) async {
               '${t.itemName}\n${formatQuantity(t.quantity)} x ${formatRupiah(t.unitPrice)} = ${formatRupiah(t.totalPrice)}')),
         pw.Divider(borderStyle: pw.BorderStyle.dashed),
         pw.Text('Total: ${formatRupiah(r.total)}'),
-        pw.Text('${AppLang.t('Pembayaran', 'Payment')}: ${r.method}'),
+        pw.Text('${AppLang.t('Pembayaran', 'Payment', zh: '付款', nan: '付款')}: ${r.method}'),
         if (r.downPayment > 0) pw.Text('DP: ${formatRupiah(r.downPayment)}'),
         if (r.cashReceived != null) ...[
           pw.Text(
-              '${AppLang.t('Uang Diterima', 'Cash Received')}: ${formatRupiah(r.cashReceived!)}'),
+              '${AppLang.t('Uang Diterima', 'Cash Received', zh: '实收现金', nan: '收的錢')}: ${formatRupiah(r.cashReceived!)}'),
           pw.Text(
-              '${AppLang.t('Kembalian', 'Change')}: ${formatRupiah(r.change!)}'),
+              '${AppLang.t('Kembalian', 'Change', zh: '找零', nan: '找錢')}: ${formatRupiah(r.change!)}'),
         ],
         if ((r.isCredit || r.paymentMethod == PaymentMethod.transfer) &&
             ShopProfile.accountNumber.isNotEmpty)
           pw.Text(_latin(
               '${ShopProfile.bankName} ${ShopProfile.accountNumber} a.n. ${ShopProfile.accountHolder}')),
+        if (r.paymentMethod == PaymentMethod.qris &&
+            ShopProfile.qris.isNotEmpty &&
+            r.total > 0)
+          pw.Center(
+            child: pw.BarcodeWidget(
+              barcode: pw.Barcode.qrCode(),
+              data: QrisHelper.withAmount(ShopProfile.qris, r.total),
+              width: 150,
+              height: 150,
+            ),
+          ),
+        pw.SizedBox(height: 8),
+        pw.Text(AppLang.t('Terima kasih!', 'Thank you!', zh: '谢谢惠顾!', nan: '多謝!'),
+            textAlign: pw.TextAlign.center),
       ],
     ),
   ));
@@ -71,10 +111,13 @@ Future<void> printReceipt(Receipt r) async {
       onLayout: (_) => doc.save(), name: '${r.number}.pdf');
 }
 
+const _walkIn = '@walk-in';
+
 typedef _Line = ({
   String date,
   String who,
-  String text,
+  String account,
+  String note,
   String ref,
   int debit,
   int credit,
@@ -100,8 +143,8 @@ Future<({List<_Line> lines, int total, int net, String range})> _journal(
   };
   void post(String date, String who, String ref, String note, String debit,
       String credit, int amount) {
-    lines.add((date: date, who: who, text: '$debit - $note', ref: ref, debit: amount, credit: 0));
-    lines.add((date: '', who: '', text: '    $credit', ref: '', debit: 0, credit: amount));
+    lines.add((date: date, who: who, account: debit, note: note, ref: ref, debit: amount, credit: 0));
+    lines.add((date: '', who: '', account: credit, note: '', ref: '', debit: 0, credit: amount));
     total += amount;
     const money = ['Kas', 'Bank/QRIS', 'Kas Kecil'];
     if (money.contains(debit)) net += amount;
@@ -115,7 +158,7 @@ Future<({List<_Line> lines, int total, int net, String range})> _journal(
         ? 'Bank/QRIS'
         : 'Kas';
     final date = '${t.createdAt}\n${t.invoiceNo ?? '-'}';
-    final who = names[t.customerId] ?? AppLang.t('Umum', 'Walk-in');
+    final who = names[t.customerId] ?? _walkIn;
     if (t.type == TransactionType.sale) {
       post(date, who, 'PJ', t.itemName, money, 'Pendapatan', t.totalPrice);
     } else if (t.type == TransactionType.credit) {
@@ -139,33 +182,59 @@ Future<({List<_Line> lines, int total, int net, String range})> _journal(
     lines: lines,
     total: total,
     net: net,
-    range: from == null
-        ? AppLang.t('Semua riwayat', 'All history')
-        : '${formatDate(from)} - ${formatDate(now)}',
+    range: from == null ? '' : '${formatDate(from)} - ${formatDate(now)}',
   );
 }
 
+String _rangeText(String range) =>
+    range.isEmpty ? AppLang.t('Semua riwayat', 'All history', zh: '全部记录', nan: '全部記錄') : range;
+
 List<String> get _headers => [
-      AppLang.t('Tanggal & No. Nota', 'Date & Receipt No.'),
-      AppLang.t('Pelanggan / Siswa', 'Customer / Student'),
-      AppLang.t('Keterangan / Akun & Uraian', 'Account & Description'),
+      AppLang.t('Tanggal & No. Nota', 'Date & Receipt No.', zh: '日期与单号', nan: '日期佮單號'),
+      AppLang.t('Pelanggan / Siswa', 'Customer / Student', zh: '顾客 / 学生', nan: '人客 / 學生'),
+      AppLang.t('Keterangan / Akun & Uraian', 'Account & Description', zh: '科目与摘要', nan: '科目佮說明'),
       'Ref',
       'Debit (Rp)',
-      AppLang.t('Kredit (Rp)', 'Credit (Rp)'),
+      AppLang.t('Kredit (Rp)', 'Credit (Rp)', zh: '贷方 (Rp)', nan: '貸方 (Rp)'),
     ];
 
 String _money(int v) => v == 0 ? '' : formatRupiah(v);
 
+String _account(String code) => switch (code) {
+      'Kas' => AppLang.t('Kas', 'Cash', zh: '现金', nan: '現金'),
+      'Piutang' => AppLang.t('Piutang', 'Receivables', zh: '应收账款', nan: '應收數'),
+      'Pendapatan' => AppLang.t('Pendapatan', 'Revenue', zh: '营业收入', nan: '營業收入'),
+      'Kas Kecil' => AppLang.t('Kas Kecil', 'Petty Cash', zh: '小额现金', nan: '零星現金'),
+      'Sumber Kas Kecil' => AppLang.t('Sumber Kas Kecil', 'Petty Cash Source', zh: '小额现金来源', nan: '零星現金來源'),
+      'Beban Kas Kecil' =>
+        AppLang.t('Beban Kas Kecil', 'Petty Cash Expense', zh: '小额现金费用', nan: '零星現金開銷'),
+      _ => code,
+    };
+
 List<List<String>> _table(List<_Line> lines, int total, int net) => [
       for (final l in lines)
-        [l.date, l.who, l.text, l.ref, _money(l.debit), _money(l.credit)],
+        [
+          l.date,
+          l.who == _walkIn ? AppLang.t('Umum', 'Walk-in', zh: '散客', nan: '過路客') : l.who,
+          l.note.isEmpty
+              ? '    ${_account(l.account)}'
+              : '${_account(l.account)} - ${l.note}',
+          l.ref,
+          _money(l.debit),
+          _money(l.credit)
+        ],
       ['', '', 'Total', '', formatRupiah(total), formatRupiah(total)],
-      ['', '', AppLang.t('Saldo Kas Bersih Periode Ini', 'Net Cash This Period'), '', formatRupiah(net), ''],
+      ['', '', AppLang.t('Saldo Kas Bersih Periode Ini', 'Net Cash This Period', zh: '本期现金净额', nan: '本期現金淨額'), '', formatRupiah(net), ''],
     ];
 
 Future<void> printReport(BusinessMode mode, String period) async {
   final j = await _journal(mode, period);
   final doc = pw.Document();
+  final (headers, rows, title) = AppLang.latin(() => (
+        _headers,
+        _table(j.lines, j.total, j.net),
+        '${AppLang.t('Jurnal Umum', 'General Journal', zh: '普通日记账', nan: '日記帳')} ${mode.label} | ${_rangeText(j.range)}',
+      ));
   doc.addPage(pw.MultiPage(
     pageFormat: PdfPageFormat.a4,
     maxPages: 2000,
@@ -175,11 +244,10 @@ Future<void> printReport(BusinessMode mode, String period) async {
           child: pw.Text(_latin(ShopProfile.name),
               style: const pw.TextStyle(fontSize: 18))),
       pw.Center(
-          child: pw.Text(_latin(
-              '${AppLang.t('Jurnal Umum', 'General Journal')} ${mode.label} | ${j.range}'))),
+          child: pw.Text(_latin(title))),
       pw.SizedBox(height: 12),
       pw.TableHelper.fromTextArray(
-        headers: _headers,
+        headers: headers,
         columnWidths: const {
           0: pw.FlexColumnWidth(2.2),
           1: pw.FlexColumnWidth(2),
@@ -191,7 +259,7 @@ Future<void> printReport(BusinessMode mode, String period) async {
         cellStyle: const pw.TextStyle(fontSize: 8),
         headerStyle: const pw.TextStyle(fontSize: 8),
         data: [
-          for (final row in _table(j.lines, j.total, j.net))
+          for (final row in rows)
             [for (final cell in row) _latin(cell)],
         ],
       ),
@@ -210,7 +278,7 @@ Future<void> shareExcel(BusinessMode mode, String period) async {
       '</t></is></c>';
   final rows = [
     [ShopProfile.name],
-    ['${AppLang.t('Jurnal Umum', 'General Journal')} ${mode.label} | ${j.range}'],
+    ['${AppLang.t('Jurnal Umum', 'General Journal', zh: '普通日记账', nan: '日記帳')} ${mode.label} | ${_rangeText(j.range)}'],
     _headers,
     ..._table(j.lines, j.total, j.net),
   ];
@@ -230,12 +298,6 @@ Future<void> shareExcel(BusinessMode mode, String period) async {
     return '<row>$cells</row>';
   }
 
-  await _shareXlsx('Jurnal', rows.map(row).join(), 'jurnal-${mode.name}-$period');
-}
-
-/// Packs [sheetRows] into a one-sheet .xlsx and opens the share sheet. Cell
-/// style 1 is the rupiah format.
-Future<void> _shareXlsx(String sheet, String sheetRows, String name) async {
   const ns = 'http://schemas.openxmlformats.org';
   const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   final files = {
@@ -244,13 +306,13 @@ Future<void> _shareXlsx(String sheet, String sheetRows, String name) async {
     '_rels/.rels':
         '<Relationships xmlns="$ns/package/2006/relationships"><Relationship Id="rId1" Type="$ns/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     'xl/workbook.xml':
-        '<workbook xmlns="$ns/spreadsheetml/2006/main" xmlns:r="$ns/officeDocument/2006/relationships"><sheets><sheet name="$sheet" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        '<workbook xmlns="$ns/spreadsheetml/2006/main" xmlns:r="$ns/officeDocument/2006/relationships"><sheets><sheet name="Jurnal" sheetId="1" r:id="rId1"/></sheets></workbook>',
     'xl/_rels/workbook.xml.rels':
         '<Relationships xmlns="$ns/package/2006/relationships"><Relationship Id="rId1" Type="$ns/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="$ns/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
     'xl/styles.xml':
         '<styleSheet xmlns="$ns/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;Rp &quot;#,##0.00"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>',
     'xl/worksheets/sheet1.xml':
-        '<worksheet xmlns="$ns/spreadsheetml/2006/main"><cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="2" width="24" customWidth="1"/><col min="3" max="3" width="48" customWidth="1"/><col min="4" max="4" width="6" customWidth="1"/><col min="5" max="6" width="20" customWidth="1"/></cols><sheetData>$sheetRows</sheetData></worksheet>',
+        '<worksheet xmlns="$ns/spreadsheetml/2006/main"><cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="2" width="24" customWidth="1"/><col min="3" max="3" width="48" customWidth="1"/><col min="4" max="4" width="6" customWidth="1"/><col min="5" max="6" width="20" customWidth="1"/></cols><sheetData>${rows.map(row).join()}</sheetData></worksheet>',
   };
   final archive = Archive();
   files.forEach((name, xml) {
@@ -259,99 +321,7 @@ Future<void> _shareXlsx(String sheet, String sheetRows, String name) async {
   });
   final Object? zip = ZipEncoder().encode(archive);
   final dir = await getTemporaryDirectory();
-  final file = File('${dir.path}/$name.xlsx');
+  final file = File('${dir.path}/jurnal-${mode.name}-$period.xlsx');
   await file.writeAsBytes(zip! as List<int>);
   await Share.shareXFiles([XFile(file.path)]);
-}
-
-List<String> _profitHeaders() => [
-      AppLang.t('Periode', 'Period'),
-      AppLang.t('Omzet', 'Sales'),
-      AppLang.t('Harga Pokok', 'Cost of Goods'),
-      AppLang.t('Pengeluaran Kas Kecil', 'Petty Cash Spent'),
-      AppLang.t('Laba Bersih', 'Net Profit'),
-    ];
-
-/// The rows followed by their total.
-List<ProfitRow> _withTotal(List<ProfitRow> rows) => [
-      ...rows,
-      (
-        label: 'Total',
-        sales: rows.fold(0, (sum, r) => sum + r.sales),
-        cost: rows.fold(0, (sum, r) => sum + r.cost),
-        expense: rows.fold(0, (sum, r) => sum + r.expense),
-      ),
-    ];
-
-Future<void> printProfit(
-    BusinessMode mode, String range, List<ProfitRow> rows) async {
-  final top = rows.fold<int>(
-      1,
-      (m, r) => [m, r.sales, r.cost, (r.sales - r.cost - r.expense).abs()]
-          .reduce((a, b) => a > b ? a : b));
-  pw.Widget bar(int value, PdfColor color) => pw.Container(
-      width: value <= 0 ? 0 : 320 * value / top, height: 5, color: color);
-  final doc = pw.Document();
-  doc.addPage(pw.MultiPage(
-    pageFormat: PdfPageFormat.a4,
-    build: (_) => [
-      ..._logo(),
-      pw.Text(_latin(ShopProfile.name), textAlign: pw.TextAlign.center),
-      pw.Text(
-          _latin(
-              '${AppLang.t('Siklus Laba Bersih', 'Net Profit Cycle')} ${mode.label} | $range'),
-          textAlign: pw.TextAlign.center),
-      pw.SizedBox(height: 12),
-      pw.TableHelper.fromTextArray(
-        headers: _profitHeaders(),
-        cellStyle: const pw.TextStyle(fontSize: 8),
-        headerStyle: const pw.TextStyle(fontSize: 8),
-        data: [
-          for (final r in _withTotal(rows))
-            [
-              r.label,
-              formatRupiah(r.sales),
-              formatRupiah(r.cost),
-              formatRupiah(r.expense),
-              formatRupiah(r.sales - r.cost - r.expense),
-            ],
-        ],
-      ),
-      pw.SizedBox(height: 12),
-      pw.Text(AppLang.t(
-          'Grafik: hitam = Omzet, abu-abu = Modal, abu-abu muda = Laba',
-          'Chart: black = Sales, grey = Cost, light grey = Profit')),
-      for (final r in rows) ...[
-        pw.SizedBox(height: 6),
-        pw.Text(r.label, style: const pw.TextStyle(fontSize: 8)),
-        bar(r.sales, PdfColors.black),
-        bar(r.cost, PdfColors.grey600),
-        bar((r.sales - r.cost - r.expense).abs(), PdfColors.grey400),
-        if (r.sales - r.cost - r.expense < 0)
-          pw.Text(
-              '${AppLang.t('Rugi', 'Loss')}: ${formatRupiah(r.sales - r.cost - r.expense)}',
-              style: const pw.TextStyle(fontSize: 8)),
-      ],
-    ],
-  ));
-  await Printing.layoutPdf(
-      onLayout: (_) => doc.save(), name: 'laba-${mode.name}.pdf');
-}
-
-Future<void> shareProfitExcel(
-    BusinessMode mode, String range, List<ProfitRow> rows) async {
-  String text(String v) => '<c t="inlineStr"><is><t xml:space="preserve">'
-      '${v.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}'
-      '</t></is></c>';
-  String money(int v) => '<c s="1"><v>$v</v></c>';
-  final sheet = [
-    text(ShopProfile.name),
-    text(
-        '${AppLang.t('Siklus Laba Bersih', 'Net Profit Cycle')} ${mode.label} | $range'),
-    _profitHeaders().map(text).join(),
-    for (final r in _withTotal(rows))
-      '${text(r.label)}${money(r.sales)}${money(r.cost)}'
-          '${money(r.expense)}${money(r.sales - r.cost - r.expense)}',
-  ].map((cells) => '<row>$cells</row>').join();
-  await _shareXlsx('Laba', sheet, 'laba-${mode.name}');
 }

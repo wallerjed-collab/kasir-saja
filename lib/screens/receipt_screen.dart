@@ -4,15 +4,19 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../db/database_helper.dart';
 import '../models/transaction.dart';
 import '../utils/app_lang.dart';
+import '../utils/bluetooth_print_helper.dart';
 import '../utils/currency_formatter.dart';
+import '../utils/qris_helper.dart';
 import '../utils/report_pdf.dart';
 import '../utils/shop_profile.dart';
 import '../utils/wa_helper.dart';
+import 'profile_screen.dart';
 
 class ReceiptScreen extends StatelessWidget {
   const ReceiptScreen({super.key, required this.txId});
@@ -22,7 +26,7 @@ class ReceiptScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(AppLang.t('Nota', 'Receipt'))),
+      appBar: AppBar(title: Text(AppLang.t('Nota', 'Receipt', zh: '小票', nan: '單據'))),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
@@ -63,14 +67,14 @@ class _ReceiptViewState extends State<ReceiptView> {
           '${t.itemName} ${formatQuantity(t.quantity)} x ${formatRupiah(t.unitPrice)} = ${formatRupiah(t.totalPrice)}',
         '',
         'Total: ${formatRupiah(r.total)}',
-        '${AppLang.t('Pembayaran', 'Payment')}: ${r.method}',
+        '${AppLang.t('Pembayaran', 'Payment', zh: '付款', nan: '付款')}: ${r.method}',
         if (r.downPayment > 0) 'DP: ${formatRupiah(r.downPayment)}',
         if (r.cashReceived != null) ...[
-          '${AppLang.t('Uang Diterima', 'Cash Received')}: ${formatRupiah(r.cashReceived!)}',
-          '${AppLang.t('Kembalian', 'Change')}: ${formatRupiah(r.change!)}',
+          '${AppLang.t('Uang Diterima', 'Cash Received', zh: '实收现金', nan: '收的錢')}: ${formatRupiah(r.cashReceived!)}',
+          '${AppLang.t('Kembalian', 'Change', zh: '找零', nan: '找錢')}: ${formatRupiah(r.change!)}',
         ],
         if (r.isCredit)
-          '${AppLang.t('Sisa', 'Remaining')}: ${formatRupiah(r.total - r.downPayment)}',
+          '${AppLang.t('Sisa', 'Remaining', zh: '剩余', nan: '猶賰')}: ${formatRupiah(r.total - r.downPayment)}',
         if ((r.isCredit || r.paymentMethod == PaymentMethod.transfer) &&
             ShopProfile.accountNumber.isNotEmpty)
           '${ShopProfile.bankName} ${ShopProfile.accountNumber} a.n. ${ShopProfile.accountHolder}',
@@ -84,7 +88,46 @@ class _ReceiptViewState extends State<ReceiptView> {
     }
   }
 
+  bool _printing = false;
+
+  Future<void> _printBluetooth(Receipt r) async {
+    if (_printing) return;
+    setState(() => _printing = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await BluetoothPrintHelper.printReceipt(r);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    }
+    if (mounted) setState(() => _printing = false);
+  }
+
   Widget _payment(Receipt r) {
+    if (r.paymentMethod == PaymentMethod.qris && r.total > 0) {
+      if (ShopProfile.qris.isEmpty) {
+        return OutlinedButton(
+          onPressed: () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (ctx) =>
+                    BusinessProfileScreen(
+                    onDone: () => Navigator.pop(ctx), showBackup: false),
+              ),
+            );
+            if (mounted) setState(() {});
+          },
+          child: Text(AppLang.t('Atur QRIS di Profil Usaha', 'Set up QRIS', zh: '在营业资料中设置 QRIS', nan: '佇生理資料設 QRIS')),
+        );
+      }
+      return Center(
+        child: QrImageView(
+          data: QrisHelper.withAmount(ShopProfile.qris, r.total),
+          size: 240,
+          backgroundColor: Colors.white,
+        ),
+      );
+    }
     final showBank = r.isCredit || r.paymentMethod == PaymentMethod.transfer;
     if (!showBank || ShopProfile.accountNumber.isEmpty) {
       return const SizedBox.shrink();
@@ -95,7 +138,7 @@ class _ReceiptViewState extends State<ReceiptView> {
       subtitle: Text('a.n. ${ShopProfile.accountHolder}'),
       trailing: IconButton(
         icon: const Icon(Icons.copy),
-        tooltip: AppLang.t('Salin', 'Copy'),
+        tooltip: AppLang.t('Salin', 'Copy', zh: '复制', nan: '複製'),
         onPressed: () => Clipboard.setData(
             ClipboardData(text: ShopProfile.accountNumber)),
       ),
@@ -157,14 +200,14 @@ class _ReceiptViewState extends State<ReceiptView> {
                             style: const TextStyle(
                                 fontSize: 18, fontWeight: FontWeight.bold)),
                         Text(
-                            '${AppLang.t('Pembayaran', 'Payment')}: ${r.method}'),
+                            '${AppLang.t('Pembayaran', 'Payment', zh: '付款', nan: '付款')}: ${r.method}'),
                         if (r.downPayment > 0)
                           Text('DP: ${formatRupiah(r.downPayment)}'),
                         if (r.cashReceived != null) ...[
                           Text(
-                              '${AppLang.t('Uang Diterima', 'Cash Received')}: ${formatRupiah(r.cashReceived!)}'),
+                              '${AppLang.t('Uang Diterima', 'Cash Received', zh: '实收现金', nan: '收的錢')}: ${formatRupiah(r.cashReceived!)}'),
                           Text(
-                              '${AppLang.t('Kembalian', 'Change')}: ${formatRupiah(r.change!)}'),
+                              '${AppLang.t('Kembalian', 'Change', zh: '找零', nan: '找錢')}: ${formatRupiah(r.change!)}'),
                         ],
                         _payment(r),
                       ],
@@ -177,17 +220,23 @@ class _ReceiptViewState extends State<ReceiptView> {
             FilledButton.icon(
               onPressed: () => printReceipt(r),
               icon: const Icon(Icons.print),
-              label: Text(AppLang.t('Cetak Nota', 'Print Receipt')),
+              label: Text(AppLang.t('Cetak PDF/Sistem', 'Print PDF/System', zh: '打印 PDF/系统', nan: '印 PDF/系統')),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: _printing ? null : () => _printBluetooth(r),
+              icon: const Icon(Icons.bluetooth),
+              label: Text(AppLang.t('Cetak Bluetooth (58/80mm)',
+                  'Bluetooth Print (58/80mm)', zh: '蓝牙打印(58/80mm)', nan: '藍牙印(58/80mm)')),
             ),
             OutlinedButton.icon(
               onPressed: () => _send(r),
               icon: const Icon(Icons.chat),
-              label: Text(AppLang.t('Kirim Nota ke WA', 'Send via WhatsApp')),
+              label: Text(AppLang.t('Kirim Nota ke WA', 'Send via WhatsApp', zh: '发送小票到 WhatsApp', nan: '寄單去 WhatsApp')),
             ),
             if (widget.showClose)
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: Text(AppLang.t('Selesai', 'Done')),
+                child: Text(AppLang.t('Selesai', 'Done', zh: '完成', nan: '好矣')),
               ),
           ],
         );

@@ -6,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'db/database_helper.dart';
 import 'models/business_mode.dart';
 import 'screens/add_transaction_screen.dart';
 import 'screens/home_screen.dart';
@@ -18,6 +19,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('id_ID', null);
   Intl.defaultLocale = 'id_ID';
+  try {
+    await DatabaseHelper.instance.loadCustomModes();
+  } catch (_) {
+    // The built-in modes still work; the screens report database errors.
+  }
   await ShopProfile.init(BusinessMode.values.map((m) => m.name));
 
   // Restore the last language and business mode (only if its profile exists).
@@ -25,7 +31,7 @@ Future<void> main() async {
   try {
     final prefs = await SharedPreferences.getInstance();
     final savedLang = prefs.getString('lang');
-    if (savedLang == 'id' || savedLang == 'en') AppLang.current.value = savedLang!;
+    if (AppLang.codes.contains(savedLang)) AppLang.current.value = savedLang!;
     final savedMode = prefs.getString('last_mode');
     if (savedMode != null && BusinessMode.values.any((m) => m.name == savedMode)) {
       await ShopProfile.load(savedMode);
@@ -69,6 +75,7 @@ class _KasirMikroAppState extends State<KasirMikroApp> {
   /// Re-reads language, mode and profile after a restore.
   Future<void> _reload() async {
     final prefs = await SharedPreferences.getInstance();
+    await DatabaseHelper.instance.loadCustomModes();
     await ShopProfile.init(BusinessMode.values.map((m) => m.name));
     final saved = prefs.getString('last_mode');
     BusinessMode? mode;
@@ -78,7 +85,7 @@ class _KasirMikroAppState extends State<KasirMikroApp> {
     }
     final lang = prefs.getString('lang');
     if (!mounted) return;
-    if (lang == 'id' || lang == 'en') AppLang.current.value = lang!;
+    if (AppLang.codes.contains(lang)) AppLang.current.value = lang!;
     setState(() {
       _activeMode = mode;
       _choosing = false;
@@ -210,8 +217,8 @@ class _KasirMikroAppState extends State<KasirMikroApp> {
       builder: (context, lang, _) => MaterialApp(
         title: 'Kasir Saja',
         debugShowCheckedModeBanner: false,
-        locale: Locale(lang),
-        supportedLocales: const [Locale('id'), Locale('en')],
+        locale: AppLang.materialLocale,
+        supportedLocales: AppLang.materialLocales,
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: _buildModernTheme(),
         home: mode == null || _choosing
