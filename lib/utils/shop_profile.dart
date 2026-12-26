@@ -22,6 +22,7 @@ class ShopProfile {
   static Future<void> init(Iterable<String> modes) async {
     try {
       final p = await SharedPreferences.getInstance();
+      names.clear();
       for (final m in modes) {
         final saved = p.getString('shop_${m}_name');
         if (saved != null) names[m] = saved;

@@ -18,7 +18,7 @@ class BalanceException implements Exception {
   @override
   String toString() => AppLang.t(
         'Jumlah melebihi saldo pelanggan saat ini.',
-        'Amount exceeds the current customer balance.',
+        'Amount exceeds the current customer balance.', zh: '金额超过顾客当前余额。', nan: '金額超過人客這馬的數目。',
       );
 }
 
@@ -41,7 +41,7 @@ class RentalLot {
 
   String get label => due == null
       ? '$item x$count'
-      : '$item x$count (${AppLang.t('kembali', 'due')} ${due!.substring(0, 16)})';
+      : '$item x$count (${AppLang.t('kembali', 'due', zh: '归还', nan: '還')} ${due!.substring(0, 16)})';
 }
 
 /// One printed receipt.
@@ -56,21 +56,32 @@ class Receipt {
   int get total => rows.fold(0, (sum, t) => sum + t.totalPrice);
   PaymentMethod? get paymentMethod => rows.first.paymentMethod;
   bool get isCredit => rows.first.unpaidAmount > 0;
+
+  /// Cash handed over, only when it covers a cash receipt.
+  int? get cashReceived {
+    final cash = rows.first.cashReceived;
+    if (cash == null || isCredit || paymentMethod != PaymentMethod.cash) {
+      return null;
+    }
+    return cash < total ? null : cash;
+  }
+
+  int? get change => cashReceived == null ? null : cashReceived! - total;
   String get method => isCredit
-      ? AppLang.t('Kasbon', 'Credit')
+      ? AppLang.t('Kasbon', 'Credit', zh: '赊账', nan: '賒數')
       : switch (paymentMethod) {
           PaymentMethod.qris => 'QRIS',
           PaymentMethod.transfer => 'Transfer',
-          _ => AppLang.t('Tunai', 'Cash'),
+          _ => AppLang.t('Tunai', 'Cash', zh: '现金', nan: '現金'),
         };
 }
 
-/// Aggregated figures for one day in one mode (home screen summary).
+/// Aggregated figures for one period in one mode (home screen summary).
 ///
 /// Money fields are whole IDR; [salesCount] counts rows of type
 /// `penjualan` and `piutang` only.
-class DailySummary {
-  const DailySummary({
+class PeriodSummary {
+  const PeriodSummary({
     required this.salesCount,
     required this.salesTotal,
     required this.collected,
@@ -78,7 +89,30 @@ class DailySummary {
     required this.debtOutstanding,
     required this.containersLent,
     this.serviceCount = 0,
+    this.costTotal = 0,
+    this.uncostedCount = 0,
+    this.cashNet = 0,
+    this.cashOut = 0,
+    this.customerCount = 0,
+    this.lowStockCount = 0,
   });
+
+  /// Cost of the goods sold, from the rows that have a cost price.
+  final int costTotal;
+
+  /// Sales rows without a cost price (their profit is overstated).
+  final int uncostedCount;
+
+  /// Petty cash movement in the period (in minus out).
+  final int cashNet;
+
+  /// Petty cash paid out in the period, as a positive number.
+  final int cashOut;
+
+  final int customerCount;
+  final int lowStockCount;
+
+  int get netProfit => salesTotal - costTotal - cashOut;
 
   /// Number of sales rows today (penjualan + piutang).
   final int salesCount;
@@ -122,7 +156,7 @@ class DatabaseHelper {
 
   /// Bump this (and write an [DatabaseHelper._onUpgrade] branch) on every
   /// schema change (AGENTS.md §2.3).
-  static const int _databaseVersion = 9;
+  static const int _databaseVersion = 11;
 
   Database? _database;
 
@@ -329,10 +363,71 @@ class DatabaseHelper {
         'mode': mode.name,
         'action': 'void',
         'detail':
-            '${AppLang.t('Kas Kecil', 'Petty Cash')}: ${rows.first['note']}, ${formatRupiah(amount)}',
+            '${AppLang.t('Kas Kecil', 'Petty Cash', zh: '小额现金', nan: '零星現金')}: ${rows.first['note']}, ${formatRupiah(amount)}',
       });
       return true;
     });
+  }
+
+  static const String _customModeTable = '''
+    CREATE TABLE custom_modes (
+      key        TEXT PRIMARY KEY,
+      name       TEXT NOT NULL,
+      term       TEXT NOT NULL,
+      units      TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    )
+  ''';
+
+  /// Refills [BusinessMode.customModes]; call before parsing any row.
+  Future<void> loadCustomModes() async {
+    final db = await database;
+    final rows = await db.query('custom_modes', orderBy: 'created_at, key');
+    BusinessMode.customModes
+      ..clear()
+      ..addAll([
+        for (final r in rows)
+          BusinessMode.custom(
+            name: r['key'] as String,
+            customName: r['name'] as String,
+            customTerm: r['term'] as String,
+            customUnits: (r['units'] as String).split(','),
+          ),
+      ]);
+  }
+
+  Future<void> insertCustomMode(BusinessMode mode) async {
+    final db = await database;
+    await db.insert('custom_modes', {
+      'key': mode.name,
+      'name': mode.customName,
+      'term': mode.customTerm,
+      'units': mode.units.join(','),
+    });
+    BusinessMode.customModes.add(mode);
+  }
+
+  /// Takes (`sign` -1) or returns (`sign` 1) the stock used by a sales row.
+  Future<void> _moveStock(
+      DatabaseExecutor txn, Transaction row, int sign) async {
+    if (row.presetId == null ||
+        (row.type != TransactionType.sale &&
+            row.type != TransactionType.credit)) {
+      return;
+    }
+    await txn.rawUpdate(
+        'UPDATE presets SET stock_qty = stock_qty + ? '
+        'WHERE id = ? AND track_stock = 1',
+        [sign * row.quantity, row.presetId]);
+  }
+
+  /// Adds [amount] to the stock of a tracked preset.
+  Future<void> restock(int presetId, double amount) async {
+    final db = await database;
+    await db.rawUpdate(
+        'UPDATE presets SET stock_qty = stock_qty + ? '
+        'WHERE id = ? AND track_stock = 1',
+        [amount, presetId]);
   }
 
   static const String _invoiceTable =
@@ -509,6 +604,10 @@ class DatabaseHelper {
         note           TEXT,
         due_at         TEXT,
         invoice_no     TEXT,
+        cash_received  INTEGER,
+        work_status    TEXT,
+        cost_price     INTEGER,
+        preset_id      INTEGER,
         created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
       )
     ''');
@@ -524,6 +623,10 @@ class DatabaseHelper {
         default_qty REAL    NOT NULL DEFAULT 1,
         is_active   INTEGER NOT NULL DEFAULT 1,
         image_path TEXT,
+        cost_price  INTEGER,
+        track_stock INTEGER NOT NULL DEFAULT 0,
+        stock_qty   REAL    NOT NULL DEFAULT 0,
+        min_stock   REAL    NOT NULL DEFAULT 0,
         sort_order  INTEGER NOT NULL DEFAULT 0,
         created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
       )
@@ -541,6 +644,7 @@ class DatabaseHelper {
     batch.execute(_changeLogTable);
     batch.execute(_invoiceTable);
     batch.execute(_cashTable);
+    batch.execute(_customModeTable);
 
     await batch.commit(noResult: true);
     await _seedPresets(db);
@@ -574,6 +678,25 @@ class DatabaseHelper {
       await db.execute('ALTER TABLE transactions ADD COLUMN invoice_no TEXT');
       await db.execute('ALTER TABLE presets ADD COLUMN image_path TEXT');
       await db.execute(_invoiceTable);
+    }
+    if (oldVersion < 10) {
+      // Old rows stay NULL: past orders are not marked as unfinished.
+      await db
+          .execute('ALTER TABLE transactions ADD COLUMN cash_received INTEGER');
+      await db.execute('ALTER TABLE transactions ADD COLUMN work_status TEXT');
+    }
+    if (oldVersion < 11) {
+      for (final column in const [
+        'transactions ADD COLUMN cost_price INTEGER',
+        'transactions ADD COLUMN preset_id INTEGER',
+        'presets ADD COLUMN cost_price INTEGER',
+        'presets ADD COLUMN track_stock INTEGER NOT NULL DEFAULT 0',
+        'presets ADD COLUMN stock_qty REAL NOT NULL DEFAULT 0',
+        'presets ADD COLUMN min_stock REAL NOT NULL DEFAULT 0',
+      ]) {
+        await db.execute('ALTER TABLE $column');
+      }
+      await db.execute(_customModeTable);
     }
   }
 
@@ -750,12 +873,20 @@ class DatabaseHelper {
               tx.type == TransactionType.containerIn
           ? await _nextInvoice(txn)
           : null;
-      Future<int> add(Transaction row) => txn.insert(
-          'transactions',
-          row.toMap()
-            ..['customer_id'] = customerId
-            ..['created_at'] = now
-            ..['invoice_no'] = invoice);
+      Future<int> add(Transaction row) async {
+        await _moveStock(txn, row, -1);
+        return txn.insert(
+            'transactions',
+            row.toMap()
+              ..['customer_id'] = customerId
+              ..['created_at'] = now
+              ..['invoice_no'] = invoice
+              ..['work_status'] = row.mode.tracksWorkStatus &&
+                      (row.type == TransactionType.sale ||
+                          row.type == TransactionType.credit)
+                  ? Transaction.statusInProgress
+                  : null);
+      }
 
       final id = await add(tx);
       var extraDebt = 0;
@@ -769,7 +900,7 @@ class DatabaseHelper {
         await add(Transaction(
           mode: tx.mode,
           type: TransactionType.repayment,
-          itemName: AppLang.t('DP ${tx.itemName}', 'Down payment ${tx.itemName}'),
+          itemName: AppLang.t('DP ${tx.itemName}', 'Down payment ${tx.itemName}', zh: '订金 ${tx.itemName}', nan: '定金 ${tx.itemName}'),
           quantity: 1,
           unit: 'kali',
           unitPrice: downPayment,
@@ -838,6 +969,8 @@ class DatabaseHelper {
     int? customerId,
     DateTime? from,
     DateTime? to,
+    String search = '',
+    bool inProgressOnly = false,
     int limit = 200,
   }) async {
     final db = await database;
@@ -863,6 +996,17 @@ class DatabaseHelper {
     if (to != null) {
       where.add('created_at <= ?');
       args.add(_formatDateTime(to));
+    }
+    if (search.trim().isNotEmpty) {
+      final like = _like(search);
+      where.add(r"""(item_name LIKE ? ESCAPE '\' OR invoice_no LIKE ? ESCAPE '\'
+          OR note LIKE ? ESCAPE '\' OR customer_id IN
+          (SELECT id FROM customers WHERE name LIKE ? ESCAPE '\'))""");
+      args.addAll([like, like, like, like]);
+    }
+    if (inProgressOnly) {
+      where.add('work_status = ?');
+      args.add(Transaction.statusInProgress);
     }
 
     final rows = await db.query(
@@ -992,7 +1136,7 @@ class DatabaseHelper {
                   type: TransactionType.containerOut,
                   itemName: old.mode == BusinessMode.rental
                       ? old.itemName
-                      : AppLang.t('Koreksi pinjaman', 'Loan correction'),
+                      : AppLang.t('Koreksi pinjaman', 'Loan correction', zh: '借出更正', nan: '借出改正'),
                   quantity: -count.toDouble(),
                   unit: old.unit,
                   unitPrice: 0,
@@ -1008,10 +1152,10 @@ class DatabaseHelper {
                     ? TransactionType.repayment
                     : TransactionType.containerOut,
                 itemName: money > 0
-                    ? AppLang.t('Pengembalian uang', 'Refund')
+                    ? AppLang.t('Pengembalian uang', 'Refund', zh: '退款', nan: '退錢')
                     : old.mode == BusinessMode.rental
                         ? old.itemName
-                        : AppLang.t('Koreksi pinjaman', 'Loan correction'),
+                        : AppLang.t('Koreksi pinjaman', 'Loan correction', zh: '借出更正', nan: '借出改正'),
                 quantity: money > 0 ? 1 : -count.toDouble(),
                 unit: money > 0 ? 'kali' : old.unit,
                 unitPrice: -money,
@@ -1027,7 +1171,7 @@ class DatabaseHelper {
       }
       String describe(Transaction t) =>
           '${t.type.label}: ${t.itemName}, ${t.quantity} ${t.unit}, ${formatRupiah(t.totalPrice)}'
-          '${t.dueAt == null ? '' : ', ${AppLang.t('tempo', 'due')} ${t.dueAt}'}';
+          '${t.dueAt == null ? '' : ', ${AppLang.t('tempo', 'due', zh: '归还', nan: '還')} ${t.dueAt}'}';
       await txn.insert('change_log', {
         'mode': old.mode.name,
         'action': updated == null ? 'void' : 'edit',
@@ -1035,11 +1179,102 @@ class DatabaseHelper {
             ? '${describe(old)} (${old.createdAt})'
             : '${describe(old)} -> ${describe(updated)}',
       });
+      await _moveStock(txn, old, 1);
+      if (updated != null) await _moveStock(txn, updated, -1);
       if (updated == null) {
         await txn.delete('transactions', where: 'id = ?', whereArgs: [old.id]);
       } else {
         await txn.update('transactions', updated.toMap(),
             where: 'id = ?', whereArgs: [old.id]);
+      }
+      // The total changed, so the recorded cash and change no longer apply.
+      if (old.invoiceNo != null) {
+        await txn.update('transactions', {'cash_received': null},
+            where: 'invoice_no = ?', whereArgs: [old.invoiceNo]);
+      }
+    });
+  }
+
+  /// Marks every order line saved on one receipt as in progress or done.
+  Future<void> setWorkStatus(Transaction tx, String status) async {
+    final db = await database;
+    await db.update(
+      'transactions',
+      {'work_status': status},
+      where: tx.invoiceNo == null
+          ? 'id = ?'
+          : 'invoice_no = ? AND work_status IS NOT NULL',
+      whereArgs: [tx.invoiceNo ?? tx.id],
+    );
+  }
+
+  /// Escapes LIKE wildcards so the typed text is matched literally.
+  static String _like(String term) =>
+      '%${term.trim().replaceAllMapped(RegExp(r'[\\%_]'), (m) => '\\${m[0]}')}%';
+
+  /// Customers in [mode] whose name, phone, address, item or receipt number
+  /// contains [term].
+  Future<Set<int>> searchCustomerIds(BusinessMode mode, String term) async {
+    final db = await database;
+    final like = _like(term);
+    final rows = await db.rawQuery(r"""
+      SELECT id FROM customers WHERE mode = ? AND (name LIKE ? ESCAPE '\'
+        OR phone LIKE ? ESCAPE '\' OR address LIKE ? ESCAPE '\')
+      UNION
+      SELECT customer_id FROM transactions
+      WHERE mode = ? AND customer_id IS NOT NULL
+        AND (item_name LIKE ? ESCAPE '\' OR invoice_no LIKE ? ESCAPE '\')
+    """, [mode.name, like, like, like, mode.name, like, like]);
+    return {for (final r in rows) r.values.first as int};
+  }
+
+  // ---------------------------------------------------------------------------
+  // Backup and restore
+  // ---------------------------------------------------------------------------
+
+  int get schemaVersion => _databaseVersion;
+
+  /// Parents before children, so foreign keys hold while restoring.
+  static const List<String> backupTables = [
+    'customers',
+    'transactions',
+    'presets',
+    'change_log',
+    'invoice_seq',
+    'cash_entries',
+    'custom_modes',
+  ];
+
+  /// A consistent snapshot of every table.
+  Future<Map<String, List<Map<String, Object?>>>> exportTables() async {
+    final db = await database;
+    return db.transaction((txn) async => {
+          for (final table in backupTables) table: await txn.query(table),
+        });
+  }
+
+  /// Replaces all data with [tables] in one transaction: any bad row rolls
+  /// everything back and the current data stays as it was.
+  Future<void> importTables(Map<String, List<Map<String, Object?>>> tables) async {
+    final db = await database;
+    await db.transaction((txn) async {
+      // Receipt numbers issued after the backup must never be reused.
+      final issued = await txn.query('invoice_seq');
+      for (final table in backupTables.reversed) {
+        await txn.delete(table);
+      }
+      for (final table in backupTables) {
+        for (final row in tables[table]!) {
+          await txn.insert(table, row);
+        }
+      }
+      for (final row in issued) {
+        await txn.rawInsert(
+            'INSERT OR IGNORE INTO invoice_seq (day, seq) VALUES (?, 0)',
+            [row['day']]);
+        await txn.rawUpdate(
+            'UPDATE invoice_seq SET seq = MAX(seq, ?) WHERE day = ?',
+            [row['seq'], row['day']]);
       }
     });
   }
@@ -1113,7 +1348,9 @@ class DatabaseHelper {
       '''
       UPDATE presets SET
         mode = ?, name = ?, item_name = ?, unit = ?,
-        unit_price = ?, default_qty = ?, is_active = ?, sort_order = ?
+        unit_price = ?, default_qty = ?, is_active = ?, sort_order = ?,
+        image_path = ?, cost_price = ?, track_stock = ?, stock_qty = ?,
+        min_stock = ?
       WHERE id = ?
       ''',
       [
@@ -1125,6 +1362,11 @@ class DatabaseHelper {
         preset.defaultQty,
         preset.isActive ? 1 : 0,
         preset.sortOrder,
+        preset.imagePath,
+        preset.costPrice,
+        preset.trackStock ? 1 : 0,
+        preset.stockQty,
+        preset.minStock,
         id,
       ],
     );
@@ -1193,61 +1435,69 @@ class DatabaseHelper {
     return rows.first['total'] as int? ?? 0;
   }
 
-  /// Totals for [day] in [mode], used by the home screen (SPEC.md §4).
-  Future<DailySummary> getDailySummary(BusinessMode mode, DateTime day) async {
+  /// Totals for `from <= created_at < to` in [mode] (home screen).
+  Future<PeriodSummary> getSummary(
+      BusinessMode mode, DateTime from, DateTime to) async {
     final db = await database;
-    final startOfDay = DateTime(day.year, day.month, day.day);
-    final endOfDay = startOfDay.add(const Duration(days: 1));
+    final range = [mode.name, _formatDateTime(from), _formatDateTime(to)];
+    const where = 'mode = ? AND created_at >= ? AND created_at < ?';
 
-    final rows = await db.query(
-      'transactions',
-      columns: ['type', 'total_price', 'payment_method', 'unit', 'quantity'],
-      where: 'mode = ? AND created_at >= ? AND created_at < ?',
-      whereArgs: [
-        mode.name,
-        _formatDateTime(startOfDay),
-        _formatDateTime(endOfDay),
-      ],
-    );
+    final rows =
+        await db.query('transactions', where: where, whereArgs: range);
 
     var salesCount = 0;
     var salesTotal = 0;
     var collected = 0;
     var debtAdded = 0;
     var serviceCount = 0;
+    var cost = 0.0;
+    var uncosted = 0;
     final countedUnit = mode == BusinessMode.pangkas
         ? 'kepala'
         : mode == BusinessMode.steam
             ? 'unit'
             : null;
-    for (final row in rows) {
-      if (row['unit'] == countedUnit) {
-        serviceCount += (row['quantity'] as num).round();
+    void sold(Transaction t) {
+      salesCount += 1;
+      salesTotal += t.totalPrice;
+      final unitCost = t.costPrice;
+      if (unitCost == null) {
+        uncosted += 1;
+      } else {
+        cost += unitCost * t.quantity;
       }
-      final type = TransactionType.fromValue(row['type'] as String);
-      final amount = row['total_price'] as int;
-      switch (type) {
+    }
+
+    for (final t in rows.map(Transaction.fromMap)) {
+      if (t.unit == countedUnit) serviceCount += t.quantity.round();
+      switch (t.type) {
         case TransactionType.sale:
+          sold(t);
         case TransactionType.credit:
-          salesCount += 1;
-          salesTotal += amount;
-          if (type == TransactionType.credit) {
-            debtAdded += amount;
-          }
+          sold(t);
+          debtAdded += t.totalPrice;
         case TransactionType.repayment:
-          collected += amount;
+          collected += t.totalPrice;
         case TransactionType.containerIn:
-          if (amount > 0) {
-            salesCount += 1;
-            salesTotal += amount;
-            if (row['payment_method'] == null) debtAdded += amount;
+          if (t.totalPrice > 0) {
+            sold(t);
+            debtAdded += t.unpaidAmount;
           }
         case TransactionType.containerOut:
           break;
       }
     }
 
-    return DailySummary(
+    final cash = (await db.rawQuery(
+            'SELECT COALESCE(SUM(amount), 0) AS net, '
+            'COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END), 0) '
+            'AS paid FROM cash_entries WHERE $where',
+            range))
+        .first;
+    Future<int> count(String sql) async =>
+        (await db.rawQuery(sql, [mode.name])).first['n'] as int;
+
+    return PeriodSummary(
       salesCount: salesCount,
       salesTotal: salesTotal,
       collected: collected,
@@ -1255,6 +1505,15 @@ class DatabaseHelper {
       debtOutstanding: await getTotalDebt(mode),
       containersLent: await getLentContainerCount(mode),
       serviceCount: serviceCount,
+      costTotal: cost.round(),
+      uncostedCount: uncosted,
+      cashNet: cash['net'] as int,
+      cashOut: cash['paid'] as int,
+      customerCount:
+          await count('SELECT COUNT(*) AS n FROM customers WHERE mode = ?'),
+      lowStockCount: await count(
+          'SELECT COUNT(*) AS n FROM presets WHERE mode = ? AND is_active = 1 '
+          'AND track_stock = 1 AND stock_qty <= min_stock'),
     );
   }
 

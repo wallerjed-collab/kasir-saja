@@ -4,38 +4,115 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'db/database_helper.dart';
 import 'models/business_mode.dart';
 import 'screens/add_transaction_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding_mode_screen.dart';
 import 'utils/app_lang.dart';
+import 'utils/app_reload.dart';
 import 'utils/shop_profile.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('id_ID', null);
   Intl.defaultLocale = 'id_ID';
+  try {
+    await DatabaseHelper.instance.loadCustomModes();
+  } catch (_) {
+    // The built-in modes still work; the screens report database errors.
+  }
   await ShopProfile.init(BusinessMode.values.map((m) => m.name));
-  runApp(const KasirMikroApp());
+
+  // Restore the last language and business mode (only if its profile exists).
+  BusinessMode? restored;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final savedLang = prefs.getString('lang');
+    if (AppLang.codes.contains(savedLang)) AppLang.current.value = savedLang!;
+    final savedMode = prefs.getString('last_mode');
+    if (savedMode != null && BusinessMode.values.any((m) => m.name == savedMode)) {
+      await ShopProfile.load(savedMode);
+      if (ShopProfile.exists) restored = BusinessMode.fromValue(savedMode);
+    }
+  } catch (_) {
+    // Unreadable preferences: fall back to the mode picker.
+  }
+
+  runApp(KasirMikroApp(initialMode: restored));
 }
 
 class KasirMikroApp extends StatefulWidget {
-  const KasirMikroApp({super.key});
+  const KasirMikroApp({super.key, this.initialMode});
+
+  final BusinessMode? initialMode;
 
   @override
   State<KasirMikroApp> createState() => _KasirMikroAppState();
 }
 
 class _KasirMikroAppState extends State<KasirMikroApp> {
-  BusinessMode? _activeMode;
+  late BusinessMode? _activeMode = widget.initialMode;
 
   bool _choosing = false;
 
-  void _selectMode(BusinessMode mode) => setState(() {
-        _activeMode = mode;
-        _choosing = false;
-      });
+  @override
+  void initState() {
+    super.initState();
+    AppLang.current.addListener(_saveLang);
+    appReload.addListener(_reload);
+  }
+
+  @override
+  void dispose() {
+    AppLang.current.removeListener(_saveLang);
+    appReload.removeListener(_reload);
+    super.dispose();
+  }
+
+  /// Re-reads language, mode and profile after a restore.
+  Future<void> _reload() async {
+    final prefs = await SharedPreferences.getInstance();
+    await DatabaseHelper.instance.loadCustomModes();
+    await ShopProfile.init(BusinessMode.values.map((m) => m.name));
+    final saved = prefs.getString('last_mode');
+    BusinessMode? mode;
+    if (saved != null && BusinessMode.values.any((m) => m.name == saved)) {
+      await ShopProfile.load(saved);
+      if (ShopProfile.exists) mode = BusinessMode.fromValue(saved);
+    }
+    final lang = prefs.getString('lang');
+    if (!mounted) return;
+    if (AppLang.codes.contains(lang)) AppLang.current.value = lang!;
+    setState(() {
+      _activeMode = mode;
+      _choosing = false;
+    });
+  }
+
+  Future<void> _saveLang() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('lang', AppLang.current.value);
+    } catch (_) {}
+  }
+
+  Future<void> _saveMode(BusinessMode mode) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('last_mode', mode.name);
+    } catch (_) {}
+  }
+
+  void _selectMode(BusinessMode mode) {
+    _saveMode(mode);
+    setState(() {
+      _activeMode = mode;
+      _choosing = false;
+    });
+  }
   void _switchMode() => setState(() => _choosing = true);
 
   Route<dynamic>? _onGenerateRoute(RouteSettings settings) {
@@ -140,14 +217,17 @@ class _KasirMikroAppState extends State<KasirMikroApp> {
       builder: (context, lang, _) => MaterialApp(
         title: 'Kasir Saja',
         debugShowCheckedModeBanner: false,
-        locale: Locale(lang),
-        supportedLocales: const [Locale('id'), Locale('en')],
+        locale: AppLang.materialLocale,
+        supportedLocales: AppLang.materialLocales,
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: _buildModernTheme(),
         home: mode == null || _choosing
             ? OnboardingModeScreen(
                 onModeSelected: _selectMode, activeMode: mode)
-            : HomeScreen(mode: mode, onSwitchMode: _switchMode),
+            : HomeScreen(
+                key: ValueKey(appReload.value),
+                mode: mode,
+                onSwitchMode: _switchMode),
         onGenerateRoute: _onGenerateRoute,
       ),
     );

@@ -21,15 +21,15 @@ enum TransactionType {
   String get label {
     switch (this) {
       case TransactionType.sale:
-        return AppLang.t('Lunas', 'Paid');
+        return AppLang.t('Lunas', 'Paid', zh: '已付清', nan: '付清');
       case TransactionType.credit:
-        return AppLang.t('Kasbon', 'Credit Sale');
+        return AppLang.t('Kasbon', 'Credit Sale', zh: '赊账', nan: '賒數');
       case TransactionType.repayment:
-        return AppLang.t('Bayar Utang', 'Debt Payment');
+        return AppLang.t('Bayar Utang', 'Debt Payment', zh: '还款', nan: '還數');
       case TransactionType.containerIn:
-        return AppLang.t('Pinjam', 'Lent');
+        return AppLang.t('Pinjam', 'Lent', zh: '借出', nan: '借出');
       case TransactionType.containerOut:
-        return AppLang.t('Kembali', 'Returned');
+        return AppLang.t('Kembali', 'Returned', zh: '归还', nan: '還轉來');
     }
   }
 
@@ -52,6 +52,12 @@ enum PaymentMethod {
 
   /// Raw value stored in the database.
   final String value;
+
+  String get label => switch (this) {
+        cash => AppLang.t('Tunai', 'Cash', zh: '现金', nan: '現金'),
+        qris => 'QRIS',
+        transfer => AppLang.t('Transfer', 'Transfer', zh: '转账', nan: '轉數'),
+      };
 
   /// Parses a nullable raw database value; returns `null` for SQL NULL.
   static PaymentMethod? fromValue(String? value) {
@@ -90,6 +96,21 @@ class Transaction {
   /// Receipt number, `INV-YYYYMMDD-XXX`.
   final String? invoiceNo;
 
+  /// Cash handed over by the buyer, in whole IDR; used to print the change.
+  final int? cashReceived;
+
+  /// [statusInProgress], [statusDone], or `null` when the order is not tracked.
+  final String? workStatus;
+
+  /// Cost per unit at the time of sale; `null` when not filled in.
+  final int? costPrice;
+
+  /// Set only when the sale reduced the stock of this preset.
+  final int? presetId;
+
+  static const String statusInProgress = 'proses';
+  static const String statusDone = 'selesai';
+
   const Transaction({
     this.id,
     this.customerId,
@@ -104,6 +125,10 @@ class Transaction {
     this.note,
     this.dueAt,
     this.invoiceNo,
+    this.cashReceived,
+    this.workStatus,
+    this.costPrice,
+    this.presetId,
     this.createdAt = '',
   });
 
@@ -122,6 +147,10 @@ class Transaction {
       note: map['note'] as String?,
       dueAt: map['due_at'] as String?,
       invoiceNo: map['invoice_no'] as String?,
+      cashReceived: map['cash_received'] as int?,
+      workStatus: map['work_status'] as String?,
+      costPrice: map['cost_price'] as int?,
+      presetId: map['preset_id'] as int?,
       createdAt: (map['created_at'] as String?) ?? '',
     );
   }
@@ -142,7 +171,12 @@ class Transaction {
       'note': note,
       'due_at': dueAt,
       'invoice_no': invoiceNo,
+      'cost_price': costPrice,
+      'preset_id': presetId,
     };
+    // Omitted while empty so editing a row never wipes what is stored.
+    if (cashReceived != null) map['cash_received'] = cashReceived;
+    if (workStatus != null) map['work_status'] = workStatus;
     if (id != null) map['id'] = id;
     if (createdAt.isNotEmpty) map['created_at'] = createdAt;
     return map;

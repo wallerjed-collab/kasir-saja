@@ -1,8 +1,8 @@
-﻿name: Build Flutter Release APK
+name: Build Flutter Release APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'fix/dp-edit-mode-persist' ]
   workflow_dispatch:
 
 jobs:
@@ -17,7 +17,7 @@ jobs:
 
       - name: Generate Android Runner
         run: |
-          flutter create . --platforms=android
+          flutter create . --platforms=android --org com.kasirsaja
           rm -rf test
 
       - name: Add WhatsApp URL Queries to AndroidManifest
@@ -38,6 +38,128 @@ jobs:
               with open(path, "w") as f:
                   f.write(content)
           '
+
+      - name: Add Bluetooth Printer Permissions
+        run: |
+          python3 - <<'PY'
+          import re
+          path = "android/app/src/main/AndroidManifest.xml"
+          content = open(path).read()
+          if "xmlns:tools" not in content:
+              content = content.replace(
+                  "<manifest ", '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
+          if "android.permission.BLUETOOTH_CONNECT" not in content:
+              # The printer plugin declares INTERNET; the app stays offline.
+              block = (
+                  '    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />\n'
+                  '    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />\n'
+                  '    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\n'
+                  '    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />\n'
+                  '    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />\n'
+                  '    <application')
+              content = re.sub(r"[ \t]*<application", lambda m: block, content, count=1)
+              open(path, "w").write(content)
+          PY
+
+      - name: Harden Manifest & Prepare Release Signing
+        run: |
+          python3 -c '
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, "r") as f:
+              content = f.read()
+          if "android:allowBackup=" not in content:
+              content = content.replace(
+                  "<application",
+                  "<application\n        android:allowBackup=\"false\"\n        android:fullBackupContent=\"false\"",
+                  1,
+              )
+              with open(path, "w") as f:
+                  f.write(content)
+          '
+          python3 -c '
+          path = "android/app/build.gradle.kts"
+          import os
+          if not os.path.exists(path):
+              path = "android/app/build.gradle"
+          with open(path, "r") as f:
+              content = f.read()
+          if path.endswith(".kts") and "hasReleaseSigning" not in content:
+              signing_block = """    val keyPropsFile = rootProject.file(\"key.properties\")
+              val hasReleaseSigning = keyPropsFile.exists()
+              if (hasReleaseSigning) {
+                  val keyProps = Properties()
+                  keyProps.load(FileInputStream(keyPropsFile))
+                  signingConfigs {
+                      create(\"release\") {
+                          keyAlias = keyProps.getProperty(\"keyAlias\")
+                          keyPassword = keyProps.getProperty(\"keyPassword\")
+                          storeFile = keyProps.getProperty(\"storeFile\")?.let { file(it) }
+                          storePassword = keyProps.getProperty(\"storePassword\")
+                      }
+                  }
+              }
+
+              """.replace("              ", "    ")
+              content = content.replace("    buildTypes {", signing_block + "    buildTypes {", 1)
+              content = content.replace(
+                  "signingConfig = signingConfigs.getByName(\"debug\")",
+                  "signingConfig = if (hasReleaseSigning) signingConfigs.getByName(\"release\") else signingConfigs.getByName(\"debug\")",
+              )
+              # Di dalam android {}, nama "java" merujuk ke ekstensi Gradle, jadi kelas harus di-import.
+              content = "import java.io.FileInputStream\nimport java.util.Properties\n\n" + content
+              if "signingConfigs.getByName(\"release\")" not in content or "val hasReleaseSigning" not in content:
+                  raise SystemExit("Templat Gradle berubah: penandatanganan rilis gagal disisipkan.")
+              with open(path, "w") as f:
+                  f.write(content)
+          elif path.endswith(".gradle") and "hasReleaseSigning" not in content:
+              props_load = """def keyPropsFile = rootProject.file(\"key.properties\")
+          def hasReleaseSigning = keyPropsFile.exists()
+          def keyProps = new Properties()
+          if (hasReleaseSigning) {
+              keyProps.load(new FileInputStream(keyPropsFile))
+          }
+
+          """
+              signing_block = """    signingConfigs {
+                  release {
+                      if (hasReleaseSigning) {
+                          keyAlias keyProps[\"keyAlias\"]
+                          keyPassword keyProps[\"keyPassword\"]
+                          storeFile keyProps[\"storeFile\"] ? file(keyProps[\"storeFile\"]) : null
+                          storePassword keyProps[\"storePassword\"]
+                      }
+                  }
+              }
+
+              """.replace("              ", "    ")
+              content = props_load + content
+              content = content.replace("    buildTypes {", signing_block + "    buildTypes {", 1)
+              content = content.replace(
+                  "signingConfig signingConfigs.debug",
+                  "signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug",
+              )
+              with open(path, "w") as f:
+                  f.write(content)
+          '
+
+      - name: Decode Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "KEYSTORE_BASE64 belum diisi; build memakai tanda tangan debug."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/kasirsaja-release.jks
+          {
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyPassword=$KEY_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "storeFile=../app/kasirsaja-release.jks"
+          } > android/key.properties
 
       - name: Get Packages & Analyze
         run: |
