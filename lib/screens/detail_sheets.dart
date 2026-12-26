@@ -51,7 +51,7 @@ Future<void> showTransactionDetailSheet(
             children: [
               Expanded(
                 child: Text(
-                  AppLang.t('Detail Transaksi', 'Transaction Detail', zh: '交易详情', nan: '交易詳情'),
+                  AppLang.t('Detail Transaksi', 'Transaction Detail'),
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ),
@@ -64,25 +64,25 @@ Future<void> showTransactionDetailSheet(
             ],
           ),
           const Divider(height: 24),
-          _detailRow(AppLang.t('Item', 'Item', zh: '商品', nan: '貨'), tx.itemName),
+          _detailRow(AppLang.t('Item', 'Item'), tx.itemName),
           _detailRow(
-            AppLang.t('Pelanggan', 'Customer', zh: '顾客', nan: '人客'),
-            customer?.name ?? AppLang.t('Umum', 'Walk-in', zh: '散客', nan: '過路客'),
+            AppLang.t('Pelanggan', 'Customer'),
+            customer?.name ?? AppLang.t('Umum', 'Walk-in'),
           ),
           if ((customer?.phone ?? '').isNotEmpty)
             _detailRow('WhatsApp', customer!.phone!),
           _detailRow(
-            AppLang.t('Jumlah', 'Quantity', zh: '数量', nan: '數量'),
+            AppLang.t('Jumlah', 'Quantity'),
             '${formatQuantity(tx.quantity)} ${BusinessMode.unitLabel(tx.unit)} × ${formatRupiah(tx.unitPrice)}',
           ),
           _detailRow(
-            AppLang.t('Total', 'Total', zh: '合计', nan: '總計'),
+            AppLang.t('Total', 'Total'),
             formatRupiah(tx.totalPrice),
             boldValue: true,
           ),
-          _detailRow(AppLang.t('Waktu', 'Time', zh: '时间', nan: '時間'), dateText),
+          _detailRow(AppLang.t('Waktu', 'Time'), dateText),
           if ((tx.note ?? '').isNotEmpty)
-            _detailRow(AppLang.t('Catatan', 'Note', zh: '备注', nan: '備註'), tx.note!),
+            _detailRow(AppLang.t('Catatan', 'Note'), tx.note!),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -91,7 +91,7 @@ Future<void> showTransactionDetailSheet(
                 Expanded(
                   child: OutlinedButton.icon(
                     icon: const Icon(Icons.edit_outlined),
-                    label: Text(AppLang.t('Edit', 'Edit', zh: '编辑', nan: '改')),
+                    label: Text(AppLang.t('Edit', 'Edit')),
                     onPressed: () {
                       Navigator.pop(ctx);
                       _editTransaction(context, tx, onChanged);
@@ -104,7 +104,7 @@ Future<void> showTransactionDetailSheet(
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
                   icon: const Icon(Icons.delete_outline),
-                  label: Text(AppLang.t('Batalkan', 'Void', zh: '作废', nan: '取消這筆')),
+                  label: Text(AppLang.t('Batalkan', 'Void')),
                   onPressed: () {
                     Navigator.pop(ctx);
                     _voidTransaction(context, tx, onChanged);
@@ -115,7 +115,7 @@ Future<void> showTransactionDetailSheet(
           ),
           TextButton.icon(
             icon: const Icon(Icons.receipt_long_outlined),
-            label: Text(AppLang.t('Lihat / Cetak Nota', 'View / Print Receipt', zh: '查看 / 打印小票', nan: '看 / 印單')),
+            label: Text(AppLang.t('Lihat / Cetak Nota', 'View / Print Receipt')),
             onPressed: () => Navigator.push(
               ctx,
               MaterialPageRoute<void>(
@@ -126,7 +126,7 @@ Future<void> showTransactionDetailSheet(
             TextButton.icon(
               icon: const Icon(Icons.task_alt),
               label: Text(AppLang.t(
-                  'Tandai Selesai & Kabari WA', 'Mark Done & Notify', zh: '标记完成并通知', nan: '記做好矣並通知')),
+                  'Tandai Selesai & Kabari WA', 'Mark Done & Notify')),
               onPressed: () {
                 Navigator.pop(ctx);
                 markOrderDone(context, tx, onChanged);
@@ -135,7 +135,7 @@ Future<void> showTransactionDetailSheet(
           if (tx.workStatus == Transaction.statusDone)
             TextButton.icon(
               icon: const Icon(Icons.undo),
-              label: Text(AppLang.t('Kembalikan ke Proses', 'Back to In Progress', zh: '改回处理中', nan: '改轉做當咧做')),
+              label: Text(AppLang.t('Kembalikan ke Proses', 'Back to In Progress')),
               onPressed: () async {
                 Navigator.pop(ctx);
                 await DatabaseHelper.instance
@@ -148,7 +148,7 @@ Future<void> showTransactionDetailSheet(
               (customer?.phone ?? '').isNotEmpty)
             TextButton.icon(
               icon: const Icon(Icons.local_laundry_service_outlined),
-              label: Text(AppLang.t('Info Cucian Selesai', 'Laundry Ready Notice', zh: '洗衣完成通知', nan: '衫洗好通知')),
+              label: Text(AppLang.t('Info Cucian Selesai', 'Laundry Ready Notice')),
               onPressed: () => WaHelper.sendWhatsApp(
                 phone: customer!.phone!,
                 message: WaHelper.buildReminderMessage(
@@ -171,8 +171,8 @@ Future<void> showTransactionDetailSheet(
                 ),
                 icon: const Icon(Icons.chat),
                 label: Text(tx.mode == BusinessMode.servis
-                    ? AppLang.t('Kirim Rincian & Info Selesai', 'Send Details & Ready Notice', zh: '发送明细与完成通知', nan: '寄詳情佮做好通知')
-                    : AppLang.t('Kirim Nota ke WhatsApp', 'Send Receipt via WA', zh: '用 WhatsApp 发送小票', nan: '用 WhatsApp 寄單')),
+                    ? AppLang.t('Kirim Rincian & Info Selesai', 'Send Details & Ready Notice')
+                    : AppLang.t('Kirim Nota ke WhatsApp', 'Send Receipt via WA')),
                 onPressed: () async {
                   var servisLines = '';
                   if (tx.mode == BusinessMode.servis) {
@@ -232,7 +232,7 @@ Future<void> markOrderDone(
     if ((customer?.phone ?? '').isEmpty) {
       message(AppLang.t(
           'Ditandai selesai. Nomor WA pelanggan belum ada.',
-          'Marked done. The customer has no WhatsApp number.', zh: '已标记完成;顾客没有 WhatsApp 号码。', nan: '記做好矣;人客無 WhatsApp 號碼。'));
+          'Marked done. The customer has no WhatsApp number.'));
       return;
     }
     final sent = await WaHelper.sendWhatsApp(
@@ -248,11 +248,11 @@ Future<void> markOrderDone(
       ),
     );
     message(sent
-        ? AppLang.t('Ditandai selesai.', 'Marked done.', zh: '已标记完成。', nan: '記做好矣。')
+        ? AppLang.t('Ditandai selesai.', 'Marked done.')
         : AppLang.t('Ditandai selesai, tetapi WhatsApp gagal dibuka.',
-            'Marked done, but WhatsApp could not be opened.', zh: '已标记完成,但无法打开 WhatsApp。', nan: '記做好矣,毋過 WhatsApp 開袂起來。'));
+            'Marked done, but WhatsApp could not be opened.'));
   } catch (e) {
-    message(AppLang.t('Gagal mengubah status: $e', 'Failed to update: $e', zh: '更新失败:$e', nan: '更新失敗:$e'));
+    message(AppLang.t('Gagal mengubah status: $e', 'Failed to update: $e'));
   }
 }
 
@@ -271,18 +271,18 @@ Future<void> _revise(BuildContext context, Transaction old,
         content: Text(e.money > 0
             ? AppLang.t(
                 'Sebagian sudah dibayar. Kembalikan ${formatRupiah(e.money)} kepada pelanggan, lalu lanjutkan.',
-                'Part was already paid. Hand ${formatRupiah(e.money)} back to the customer, then continue.', zh: '部分款项已付。请退还 ${formatRupiah(e.money)} 给顾客后继续。', nan: '有一部分付過矣。請退 ${formatRupiah(e.money)} 予人客才繼續。')
+                'Part was already paid. Hand ${formatRupiah(e.money)} back to the customer, then continue.')
             : AppLang.t(
                 '${e.containers} tabung sudah tercatat kembali. Catat koreksi dan lanjutkan?',
-                '${e.containers} container(s) already returned. Record a correction and continue?', zh: '已有 ${e.containers} 个瓶记录归还。记录更正并继续?', nan: '已經有 ${e.containers} 矸記還矣。欲記改正並繼續?')),
+                '${e.containers} container(s) already returned. Record a correction and continue?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+            child: Text(AppLang.t('Batal', 'Cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(AppLang.t('Lanjutkan', 'Continue', zh: '继续', nan: '繼續')),
+            child: Text(AppLang.t('Lanjutkan', 'Continue')),
           ),
         ],
       ),
@@ -306,15 +306,15 @@ Future<void> _voidTransaction(
     builder: (ctx) => AlertDialog(
       content: Text(AppLang.t(
           'Batalkan "${tx.itemName}" (${formatRupiah(tx.totalPrice)})? Saldo pelanggan ikut dikoreksi.',
-          'Void "${tx.itemName}" (${formatRupiah(tx.totalPrice)})? The customer balance is corrected.', zh: '作废“${tx.itemName}”(${formatRupiah(tx.totalPrice)})?顾客余额会同步更正。', nan: '欲取消「${tx.itemName}」(${formatRupiah(tx.totalPrice)})?人客的數目會做伙改。')),
+          'Void "${tx.itemName}" (${formatRupiah(tx.totalPrice)})? The customer balance is corrected.')),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: Text(AppLang.t('Tidak', 'No', zh: '否', nan: '毋')),
+          child: Text(AppLang.t('Tidak', 'No')),
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
-          child: Text(AppLang.t('Ya, Batalkan', 'Yes, Void', zh: '是,作废', nan: '是,取消')),
+          child: Text(AppLang.t('Ya, Batalkan', 'Yes, Void')),
         ),
       ],
     ),
@@ -333,7 +333,6 @@ Future<void> _editTransaction(
   final name = TextEditingController(text: tx.itemName);
   final qty = TextEditingController(text: formatQuantity(tx.quantity));
   final price = TextEditingController(text: '${tx.unitPrice}');
-  final cost = TextEditingController(text: '${tx.costPrice ?? ''}');
   // null means "Kasbon" (credit).
   var method = tx.type == TransactionType.credit || isLoan
       ? tx.paymentMethod
@@ -360,14 +359,14 @@ Future<void> _editTransaction(
     context: context,
     builder: (ctx) => AlertDialog(
       scrollable: true,
-      title: Text(AppLang.t('Edit Transaksi', 'Edit Transaction', zh: '编辑交易', nan: '改交易')),
+      title: Text(AppLang.t('Edit Transaksi', 'Edit Transaction')),
       content: Column(
         children: [
           if (isSale)
             TextField(
               controller: name,
               decoration: InputDecoration(
-                  labelText: AppLang.t('Nama Item', 'Item Name', zh: '商品名称', nan: '貨名')),
+                  labelText: AppLang.t('Nama Item', 'Item Name')),
             ),
           if (!isPayment) ...[
             const SizedBox(height: 12),
@@ -376,7 +375,7 @@ Future<void> _editTransaction(
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               decoration:
-                  InputDecoration(labelText: AppLang.t('Jumlah', 'Quantity', zh: '数量', nan: '數量')),
+                  InputDecoration(labelText: AppLang.t('Jumlah', 'Quantity')),
             ),
           ],
           if (isLoan && tx.mode == BusinessMode.rental)
@@ -388,14 +387,14 @@ Future<void> _editTransaction(
                   OutlinedButton.icon(
                     icon: const Icon(Icons.event),
                     label: Text(value == null
-                        ? AppLang.t('Atur jatuh tempo', 'Set return time', zh: '设置归还时间', nan: '設還的時間')
-                        : '${AppLang.t('Jatuh tempo', 'Due', zh: '到期', nan: '期限')}: ${value.substring(0, 16)}'),
+                        ? AppLang.t('Atur jatuh tempo', 'Set return time')
+                        : '${AppLang.t('Jatuh tempo', 'Due')}: ${value.substring(0, 16)}'),
                     onPressed: () => pickDue(ctx),
                   ),
                   if (value != null)
                     TextButton(
                       onPressed: () => due.value = null,
-                      child: Text(AppLang.t('Hapus jatuh tempo', 'Remove return time', zh: '移除归还时间', nan: '提掉還的時間')),
+                      child: Text(AppLang.t('Hapus jatuh tempo', 'Remove return time')),
                     ),
                 ],
               ),
@@ -408,33 +407,23 @@ Future<void> _editTransaction(
               decoration: InputDecoration(
                   helperText: isSale ? 'Min. Rp 1.000,00' : null,
                   labelText: isPayment
-                      ? AppLang.t('Nominal', 'Amount', zh: '金额', nan: '金額')
+                      ? AppLang.t('Nominal', 'Amount')
                       : isLoan
-                          ? AppLang.t('Biaya sewa per unit', 'Rental fee per unit', zh: '每件租金', nan: '每項租金')
-                          : AppLang.t('Harga Satuan', 'Unit Price', zh: '单价', nan: '單價')),
+                          ? AppLang.t('Biaya sewa per unit', 'Rental fee per unit')
+                          : AppLang.t('Harga Satuan', 'Unit Price')),
             ),
-            if (isSale) ...[
-              const SizedBox(height: 12),
-              TextField(
-                controller: cost,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                    labelText: AppLang.t(
-                        'Harga Modal (opsional)', 'Cost Price (optional)', zh: '成本价(可选)', nan: '本錢價(會使毋填)')),
-              ),
-            ],
             const SizedBox(height: 12),
             DropdownButtonFormField<PaymentMethod?>(
               initialValue: method,
               decoration: InputDecoration(
-                  labelText: AppLang.t('Pembayaran', 'Payment', zh: '付款', nan: '付款')),
+                  labelText: AppLang.t('Pembayaran', 'Payment')),
               items: [
                 if ((isSale || isLoan) && tx.customerId != null)
                   DropdownMenuItem(
                       value: null,
-                      child: Text(AppLang.t('Kasbon', 'Credit', zh: '赊账', nan: '賒數'))),
+                      child: Text(AppLang.t('Kasbon', 'Credit'))),
                 for (final m in PaymentMethod.values)
-                  DropdownMenuItem(value: m, child: Text(m.label)),
+                  DropdownMenuItem(value: m, child: Text(m.value)),
               ],
               onChanged: (v) => method = v,
             ),
@@ -444,7 +433,7 @@ Future<void> _editTransaction(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+          child: Text(AppLang.t('Batal', 'Cancel')),
         ),
         TextButton(
           onPressed: () {
@@ -482,13 +471,10 @@ Future<void> _editTransaction(
                 dueAt: due.value,
                 invoiceNo: tx.invoiceNo,
                 createdAt: tx.createdAt,
-                costPrice: isSale ? int.tryParse(cost.text) : tx.costPrice,
-                // A renamed line no longer refers to the stocked item.
-                presetId: n == tx.itemName ? tx.presetId : null,
               ),
             );
           },
-          child: Text(AppLang.t('Simpan', 'Save', zh: '保存', nan: '儉起來')),
+          child: Text(AppLang.t('Simpan', 'Save')),
         ),
       ],
     ),
@@ -506,15 +492,15 @@ Future<void> showChangeLogSheet(BuildContext context, BusinessMode mode) async {
     builder: (_) => ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(AppLang.t('Riwayat Ubah & Batal', 'Edit & Void History', zh: '修改与作废记录', nan: '改佮取消的記錄'),
+        Text(AppLang.t('Riwayat Ubah & Batal', 'Edit & Void History'),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         if (rows.isEmpty)
-          Text(AppLang.t('Belum ada catatan.', 'No records yet.', zh: '暂无记录。', nan: '猶無記錄。')),
+          Text(AppLang.t('Belum ada catatan.', 'No records yet.')),
         for (final r in rows)
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(
-                '${r['action'] == 'void' ? AppLang.t('Dibatalkan', 'Voided', zh: '已作废', nan: '取消矣') : AppLang.t('Diubah', 'Edited', zh: '已修改', nan: '改過矣')} • ${r['created_at']}'),
+                '${r['action'] == 'void' ? AppLang.t('Dibatalkan', 'Voided') : AppLang.t('Diubah', 'Edited')} • ${r['created_at']}'),
             subtitle: Text('${r['detail']}'),
           ),
       ],
@@ -534,7 +520,7 @@ Future<void> _showEditCustomerDialog(
   final saved = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text(AppLang.t('Edit Pelanggan', 'Edit Customer', zh: '编辑顾客', nan: '改人客資料')),
+      title: Text(AppLang.t('Edit Pelanggan', 'Edit Customer')),
       scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -542,7 +528,7 @@ Future<void> _showEditCustomerDialog(
           TextField(
             controller: nameCtrl,
             decoration: InputDecoration(
-              labelText: AppLang.t('Nama Pelanggan *', 'Customer Name *', zh: '顾客姓名 *', nan: '人客的名 *'),
+              labelText: AppLang.t('Nama Pelanggan *', 'Customer Name *'),
             ),
           ),
           const SizedBox(height: 12),
@@ -550,14 +536,14 @@ Future<void> _showEditCustomerDialog(
             controller: phoneCtrl,
             keyboardType: TextInputType.phone,
             decoration: InputDecoration(
-              labelText: AppLang.t('No. WhatsApp', 'WhatsApp Number', zh: 'WhatsApp 号码', nan: 'WhatsApp 號碼'),
+              labelText: AppLang.t('No. WhatsApp', 'WhatsApp Number'),
             ),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: addrCtrl,
             decoration: InputDecoration(
-              labelText: AppLang.t('Alamat / Blok', 'Address / Note', zh: '地址 / 备注', nan: '地址 / 備註'),
+              labelText: AppLang.t('Alamat / Blok', 'Address / Note'),
             ),
           ),
         ],
@@ -565,7 +551,7 @@ Future<void> _showEditCustomerDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+          child: Text(AppLang.t('Batal', 'Cancel')),
         ),
         FilledButton(
           onPressed: () async {
@@ -575,7 +561,7 @@ Future<void> _showEditCustomerDialog(
               await showDialog<void>(
                 context: ctx,
                 builder: (_) => AlertDialog(
-                  content: Text(AppLang.t('Nama pelanggan wajib diisi.', 'Customer name is required.', zh: '请填写顾客姓名。', nan: '請填人客的名。')),
+                  content: Text(AppLang.t('Nama pelanggan wajib diisi.', 'Customer name is required.')),
                 ),
               );
               return;
@@ -590,7 +576,7 @@ Future<void> _showEditCustomerDialog(
             );
             if (ctx.mounted) Navigator.pop(ctx, true);
           },
-          child: Text(AppLang.t('Simpan', 'Save', zh: '保存', nan: '儉起來')),
+          child: Text(AppLang.t('Simpan', 'Save')),
         ),
       ],
     ),
@@ -609,29 +595,24 @@ Future<void> _confirmDeleteCustomer(
   final confirm = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text(AppLang.t('Hapus Pelanggan?', 'Delete Customer?', zh: '删除顾客?', nan: '欲刣掉人客?')),
-      content: Text([
+      title: Text(AppLang.t('Hapus Pelanggan?', 'Delete Customer?')),
+      content: Text(
         AppLang.t(
-            'Hapus "${customer.name}"? Riwayat penjualan tetap tersimpan.',
-            'Delete "${customer.name}"? Sales history is kept.',
-            zh: '删除“${customer.name}”?销售记录保留。',
-            nan: '欲刣掉「${customer.name}」?賣貨記錄猶原留咧。'),
-        if (customer.debt > 0 || customer.hasLentContainers)
-          AppLang.t(
-              'PERHATIAN: sisa utang ${formatRupiah(customer.debt)} dan ${customer.gallonBalance} galon dan ${customer.containerBalance} tabung dipinjam akan hilang dari daftar tagihan.',
-              'WARNING: unpaid ${formatRupiah(customer.debt)} and ${customer.gallonBalance} gallon(s) and ${customer.containerBalance} cylinder(s) will leave the collection list.',
-              zh: '注意:欠款 ${formatRupiah(customer.debt)}、借出的 ${customer.gallonBalance} 个水桶和 ${customer.containerBalance} 个煤气瓶将从账单列表中消失。',
-              nan: '注意:欠數 ${formatRupiah(customer.debt)}、借出的 ${customer.gallonBalance} 个水桶佮 ${customer.containerBalance} 矸瓦斯會對數單清單無去。'),
-      ].join('\n\n')),
+          'Hapus "${customer.name}"? Riwayat penjualan tetap tersimpan.'
+          '${customer.debt > 0 || customer.hasLentContainers ? '\n\nPERHATIAN: sisa utang ${formatRupiah(customer.debt)} dan ${customer.gallonBalance} galon dan ${customer.containerBalance} tabung dipinjam akan hilang dari daftar tagihan.' : ''}',
+          'Delete "${customer.name}"? Sales history is kept.'
+          '${customer.debt > 0 || customer.hasLentContainers ? '\n\nWARNING: unpaid ${formatRupiah(customer.debt)} and ${customer.gallonBalance} gallon(s) and ${customer.containerBalance} cylinder(s) will leave the collection list.' : ''}',
+        ),
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+          child: Text(AppLang.t('Batal', 'Cancel')),
         ),
         TextButton(
           style: TextButton.styleFrom(foregroundColor: Colors.red),
           onPressed: () => Navigator.pop(ctx, true),
-          child: Text(AppLang.t('Hapus', 'Delete', zh: '删除', nan: '刣掉')),
+          child: Text(AppLang.t('Hapus', 'Delete')),
         ),
       ],
     ),
@@ -700,7 +681,7 @@ Future<void> showCustomerDetailSheet(
                     Text(
                       (customer.phone ?? '').isNotEmpty
                           ? 'WA: ${customer.phone}'
-                          : AppLang.t('Nomor WA belum diisi', 'No WhatsApp number', zh: '未填 WhatsApp 号码', nan: '猶未填 WhatsApp 號碼'),
+                          : AppLang.t('Nomor WA belum diisi', 'No WhatsApp number'),
                       style: TextStyle(color: Colors.grey.shade700),
                     ),
                     if ((customer.address ?? '').isNotEmpty)
@@ -713,7 +694,7 @@ Future<void> showCustomerDetailSheet(
               ),
               IconButton(
                 icon: const Icon(Icons.edit_outlined),
-                tooltip: AppLang.t('Edit Pelanggan', 'Edit Customer', zh: '编辑顾客', nan: '改人客資料'),
+                tooltip: AppLang.t('Edit Pelanggan', 'Edit Customer'),
                 onPressed: () {
                   Navigator.pop(ctx);
                   _showEditCustomerDialog(context, customer: customer, onUpdated: onUpdated);
@@ -721,7 +702,7 @@ Future<void> showCustomerDetailSheet(
               ),
               IconButton(
                 icon: const Icon(Icons.delete_outline, color: Colors.red),
-                tooltip: AppLang.t('Hapus Pelanggan', 'Delete Customer', zh: '删除顾客', nan: '刣掉人客'),
+                tooltip: AppLang.t('Hapus Pelanggan', 'Delete Customer'),
                 onPressed: () {
                   Navigator.pop(ctx);
                   _confirmDeleteCustomer(context, customer: customer, onUpdated: onUpdated);
@@ -740,7 +721,7 @@ Future<void> showCustomerDetailSheet(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(AppLang.t('Sisa Piutang', 'Unpaid Debt', zh: '未付欠款', nan: '猶欠的數'), style: const TextStyle(fontSize: 12)),
+                        Text(AppLang.t('Sisa Piutang', 'Unpaid Debt'), style: const TextStyle(fontSize: 12)),
                         const SizedBox(height: 4),
                         Text(
                           formatRupiah(customer.debt),
@@ -764,13 +745,12 @@ Future<void> showCustomerDetailSheet(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(AppLang.t('Dipinjam', 'Lent', zh: '借出', nan: '借出'), style: const TextStyle(fontSize: 12)),
+                        Text(AppLang.t('Dipinjam', 'Lent'), style: const TextStyle(fontSize: 12)),
                         const SizedBox(height: 4),
                         Text(
                           mode == BusinessMode.rental
-                              ? BusinessMode.amount(
-                                  customer.containerBalance, 'unit')
-                              : '${BusinessMode.amount(customer.gallonBalance, 'galon')} • ${BusinessMode.amount(customer.containerBalance, 'tabung')}',
+                              ? '${customer.containerBalance} unit'
+                              : '${customer.gallonBalance} galon • ${customer.containerBalance} tabung',
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                       ],
@@ -782,7 +762,7 @@ Future<void> showCustomerDetailSheet(
           ),
           const SizedBox(height: 16),
           Text(
-            AppLang.t('Riwayat Jual Beli & Piutang (${customerTx.length})', 'Transaction & Debt History (${customerTx.length})', zh: '交易与欠款记录(${customerTx.length})', nan: '交易佮欠數記錄(${customerTx.length})'),
+            AppLang.t('Riwayat Jual Beli & Piutang (${customerTx.length})', 'Transaction & Debt History (${customerTx.length})'),
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
@@ -790,7 +770,7 @@ Future<void> showCustomerDetailSheet(
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Text(
-                AppLang.t('Belum ada riwayat transaksi.', 'No transactions yet.', zh: '暂无交易。', nan: '猶無交易。'),
+                AppLang.t('Belum ada riwayat transaksi.', 'No transactions yet.'),
                 style: const TextStyle(color: Colors.grey),
               ),
             )

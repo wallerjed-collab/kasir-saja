@@ -33,17 +33,11 @@ class Preset {
   /// Optional local picture.
   final String? imagePath;
 
-  /// Cost per unit in whole IDR; `null` when not filled in.
-  final int? costPrice;
+  /// Purchase cost per unit in whole IDR; 0 means not filled in.
+  final int costPrice;
 
-  /// Whether sales of this item reduce [stockQty].
-  final bool trackStock;
-  final double stockQty;
-
-  /// The item is flagged once [stockQty] is at or below this.
-  final double minStock;
-
-  bool get isLowStock => trackStock && stockQty <= minStock;
+  /// Units on hand, or `null` when stock is not tracked.
+  final double? stock;
 
   const Preset({
     this.id,
@@ -57,10 +51,8 @@ class Preset {
     this.sortOrder = 0,
     this.createdAt = '',
     this.imagePath,
-    this.costPrice,
-    this.trackStock = false,
-    this.stockQty = 0,
-    this.minStock = 0,
+    this.costPrice = 0,
+    this.stock,
   });
 
   factory Preset.fromMap(Map<String, dynamic> map) {
@@ -76,10 +68,8 @@ class Preset {
       sortOrder: (map['sort_order'] as int?) ?? 0,
       createdAt: (map['created_at'] as String?) ?? '',
       imagePath: map['image_path'] as String?,
-      costPrice: map['cost_price'] as int?,
-      trackStock: ((map['track_stock'] as int?) ?? 0) == 1,
-      stockQty: (map['stock_qty'] as num?)?.toDouble() ?? 0,
-      minStock: (map['min_stock'] as num?)?.toDouble() ?? 0,
+      costPrice: (map['cost_price'] as int?) ?? 0,
+      stock: (map['stock'] as num?)?.toDouble(),
     );
   }
 
@@ -96,9 +86,7 @@ class Preset {
       'sort_order': sortOrder,
       'image_path': imagePath,
       'cost_price': costPrice,
-      'track_stock': trackStock ? 1 : 0,
-      'stock_qty': stockQty,
-      'min_stock': minStock,
+      'stock': stock,
     };
     if (id != null) map['id'] = id;
     if (createdAt.isNotEmpty) map['created_at'] = createdAt;
@@ -127,9 +115,7 @@ class Preset {
       createdAt: createdAt,
       imagePath: imagePath,
       costPrice: costPrice,
-      trackStock: trackStock,
-      stockQty: stockQty,
-      minStock: minStock,
+      stock: stock,
     );
   }
 

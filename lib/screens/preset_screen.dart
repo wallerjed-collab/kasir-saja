@@ -42,12 +42,11 @@ class _PresetScreenState extends State<PresetScreen> {
     final price = TextEditingController(text: '${preset?.unitPrice ?? ''}');
     final qty = TextEditingController(
         text: formatQuantity(preset?.defaultQty ?? 1));
-    final cost = TextEditingController(text: '${preset?.costPrice ?? ''}');
-    final stock =
-        TextEditingController(text: formatQuantity(preset?.stockQty ?? 0));
-    final minimum =
-        TextEditingController(text: formatQuantity(preset?.minStock ?? 0));
-    var track = preset?.trackStock ?? false;
+    final cost = TextEditingController(
+        text: (preset?.costPrice ?? 0) > 0 ? '${preset!.costPrice}' : '');
+    final initialStock = preset?.stock;
+    final stock = TextEditingController(
+        text: initialStock == null ? '' : formatQuantity(initialStock));
     var unit = preset?.unit ?? widget.mode.defaultUnit;
     var error = '';
     var image = preset?.imagePath;
@@ -58,14 +57,14 @@ class _PresetScreenState extends State<PresetScreen> {
         builder: (ctx, setLocal) => AlertDialog(
           scrollable: true,
           title: Text(preset == null
-              ? AppLang.t('Tambah Preset', 'Add Preset', zh: '添加预设', nan: '加預設')
-              : AppLang.t('Edit Preset', 'Edit Preset', zh: '编辑预设', nan: '改預設')),
+              ? AppLang.t('Tambah Preset', 'Add Preset')
+              : AppLang.t('Edit Preset', 'Edit Preset')),
           content: Column(
             children: [
               TextField(
                 controller: name,
                 decoration: InputDecoration(
-                    labelText: AppLang.t('Nama Item', 'Item Name', zh: '商品名称', nan: '貨名')),
+                    labelText: AppLang.t('Nama Item', 'Item Name')),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -73,7 +72,7 @@ class _PresetScreenState extends State<PresetScreen> {
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                    labelText: AppLang.t('Harga Satuan', 'Unit Price', zh: '单价', nan: '單價'),
+                    labelText: AppLang.t('Harga Satuan', 'Unit Price'),
                     prefixText: 'Rp '),
               ),
               const SizedBox(height: 12),
@@ -82,32 +81,20 @@ class _PresetScreenState extends State<PresetScreen> {
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                    labelText: AppLang.t(
-                        'Harga Modal (opsional)', 'Cost Price (optional)', zh: '成本价(可选)', nan: '本錢價(會使毋填)'),
+                    labelText:
+                        AppLang.t('Harga Modal (opsional)', 'Cost Price (optional)'),
                     prefixText: 'Rp '),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(AppLang.t('Lacak stok', 'Track stock', zh: '跟踪库存', nan: '追蹤存貨')),
-                value: track,
-                onChanged: (v) => setLocal(() => track = v),
-              ),
-              if (track) ...[
+              if (widget.mode.supportsStock) ...[
+                const SizedBox(height: 12),
                 TextField(
                   controller: stock,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
-                      labelText: AppLang.t('Jumlah Stok', 'Stock Quantity', zh: '库存数量', nan: '存貨數量')),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: minimum,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                      labelText: AppLang.t('Batas Pengingat Stok',
-                          'Low Stock Threshold', zh: '库存提醒值', nan: '存貨提醒數')),
+                      labelText: AppLang.t('Stok saat ini', 'Stock on hand'),
+                      helperText: AppLang.t('Kosongkan bila tidak dilacak',
+                          'Leave empty to not track')),
                 ),
               ],
               const SizedBox(height: 12),
@@ -116,13 +103,13 @@ class _PresetScreenState extends State<PresetScreen> {
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
-                    labelText: AppLang.t('Jumlah Awal', 'Default Quantity', zh: '默认数量', nan: '預設數量')),
+                    labelText: AppLang.t('Jumlah Awal', 'Default Quantity')),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: unit,
                 decoration:
-                    InputDecoration(labelText: AppLang.t('Satuan', 'Unit', zh: '单位', nan: '單位')),
+                    InputDecoration(labelText: AppLang.t('Satuan', 'Unit')),
                 items: [
                   for (final u in {...widget.mode.units, unit})
                     DropdownMenuItem(
@@ -136,7 +123,7 @@ class _PresetScreenState extends State<PresetScreen> {
                   Expanded(
                     child: OutlinedButton.icon(
                       icon: const Icon(Icons.upload),
-                      label: Text(AppLang.t('Unggah Gambar', 'Upload Picture', zh: '上传图片', nan: '傳圖')),
+                      label: Text(AppLang.t('Unggah Gambar', 'Upload Picture')),
                       onPressed: () async {
                         final path = await pickLocalImage('preset', 256);
                         if (path != null && ctx.mounted) {
@@ -166,19 +153,24 @@ class _PresetScreenState extends State<PresetScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+              child: Text(AppLang.t('Batal', 'Cancel')),
             ),
             TextButton(
               onPressed: () {
                 final n = name.text.trim();
                 final p = int.tryParse(price.text) ?? 0;
                 final q = double.tryParse(qty.text.replaceAll(',', '.')) ?? 0;
-                double number(TextEditingController c) =>
-                    double.tryParse(c.text.replaceAll(',', '.')) ?? 0;
                 if (n.isEmpty || p < 1000 || q <= 0) {
                   setLocal(() => error = AppLang.t(
                       'Isi nama dan jumlah. Minimal harga satuan adalah Rp 1.000,00.',
-                      'Enter a name and quantity. Minimum unit price is Rp 1.000,00.', zh: '请填名称和数量。单价最低 Rp 1.000,00。', nan: '請填名佮數量。單價上少 Rp 1.000,00。'));
+                      'Enter a name and quantity. Minimum unit price is Rp 1.000,00.'));
+                  return;
+                }
+                final stockText = stock.text.trim().replaceAll(',', '.');
+                if (stockText.isNotEmpty &&
+                    double.tryParse(stockText) == null) {
+                  setLocal(() => error = AppLang.t(
+                      'Stok harus berupa angka.', 'Stock must be a number.'));
                   return;
                 }
                 Navigator.pop(
@@ -191,17 +183,17 @@ class _PresetScreenState extends State<PresetScreen> {
                     unit: unit,
                     unitPrice: p,
                     imagePath: image,
+                    costPrice: int.tryParse(cost.text) ?? 0,
+                    stock: widget.mode.supportsStock
+                        ? double.tryParse(stockText)
+                        : null,
                     defaultQty: q,
-                    costPrice: int.tryParse(cost.text),
-                    trackStock: track,
-                    stockQty: number(stock),
-                    minStock: number(minimum),
                     sortOrder: preset?.sortOrder ??
                         (_presets.isEmpty ? 1 : _presets.last.sortOrder + 1),
                   ),
                 );
               },
-              child: Text(AppLang.t('Simpan', 'Save', zh: '保存', nan: '儉起來')),
+              child: Text(AppLang.t('Simpan', 'Save')),
             ),
           ],
         ),
@@ -217,37 +209,53 @@ class _PresetScreenState extends State<PresetScreen> {
     await _load();
   }
 
-  Future<void> _restock(Preset preset) async {
-    final amount = TextEditingController();
-    final added = await showDialog<double>(
+  Future<void> _addStock(Preset preset) async {
+    final input = TextEditingController(text: '1');
+    final amount = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Restock • ${presetName(preset.itemName)}'),
-        content: TextField(
-          controller: amount,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-              labelText: AppLang.t('Jumlah tambahan', 'Quantity to add', zh: '增加数量', nan: '欲加的數量'),
-              suffixText: BusinessMode.unitLabel(preset.unit)),
+        scrollable: true,
+        title: Text(
+            '${AppLang.t('Stok masuk', 'Stock in')}: ${presetName(preset.itemName)}'),
+        content: Column(
+          children: [
+            TextField(
+              controller: input,
+              autofocus: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration:
+                  InputDecoration(labelText: AppLang.t('Jumlah', 'Quantity')),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final n in const [1, 5, 10, 24])
+                  ActionChip(
+                      label: Text('+$n'),
+                      onPressed: () => input.text = '$n'),
+              ],
+            ),
+          ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+            child: Text(AppLang.t('Batal', 'Cancel')),
           ),
           TextButton(
             onPressed: () {
-              final v = double.tryParse(amount.text.replaceAll(',', '.')) ?? 0;
-              if (v > 0) Navigator.pop(ctx, v);
+              final n = double.tryParse(input.text.replaceAll(',', '.'));
+              if (n != null && n > 0) Navigator.pop(ctx, n);
             },
-            child: Text(AppLang.t('Simpan', 'Save', zh: '保存', nan: '儉起來')),
+            child: Text(AppLang.t('Tambah', 'Add')),
           ),
         ],
       ),
     );
-    if (added == null) return;
-    await DatabaseHelper.instance.restock(preset.id!, added);
+    if (amount == null) return;
+    await DatabaseHelper.instance.addStock(preset.id!, amount);
     await _load();
   }
 
@@ -256,15 +264,15 @@ class _PresetScreenState extends State<PresetScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         content: Text(AppLang.t('Hapus preset "${preset.itemName}"?',
-            'Delete preset "${preset.itemName}"?', zh: '删除预设“${preset.itemName}”?', nan: '欲刣掉預設「${preset.itemName}」?')),
+            'Delete preset "${preset.itemName}"?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+            child: Text(AppLang.t('Batal', 'Cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(AppLang.t('Hapus', 'Delete', zh: '删除', nan: '刣掉')),
+            child: Text(AppLang.t('Hapus', 'Delete')),
           ),
         ],
       ),
@@ -277,11 +285,11 @@ class _PresetScreenState extends State<PresetScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(AppLang.t('Kelola Preset', 'Manage Presets', zh: '管理预设', nan: '管理預設'))),
+      appBar: AppBar(title: Text(AppLang.t('Kelola Preset', 'Manage Presets'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(),
         icon: const Icon(Icons.add),
-        label: Text(AppLang.t('Preset', 'Preset', zh: '预设', nan: '預設')),
+        label: Text(AppLang.t('Preset', 'Preset')),
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 88),
@@ -290,30 +298,22 @@ class _PresetScreenState extends State<PresetScreen> {
             ListTile(
               leading: PresetThumb(path: p.imagePath),
               title: Text(presetName(p.itemName)),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                      '${formatRupiah(p.unitPrice)} / ${BusinessMode.unitLabel(p.unit)} • ${formatQuantity(p.defaultQty)}'),
-                  if (p.costPrice != null)
-                    Text(
-                        '${AppLang.t('Modal', 'Cost', zh: '成本', nan: '本錢')}: ${formatRupiah(p.costPrice!)}'),
-                  if (p.trackStock) StockBadge(preset: p),
-                ],
-              ),
+              subtitle: Text(
+                  '${formatRupiah(p.unitPrice)} / ${BusinessMode.unitLabel(p.unit)} • ${formatQuantity(p.defaultQty)}'
+                  '${widget.mode.supportsStock && p.stock != null ? '\n${AppLang.t('Stok', 'Stock')}: ${formatQuantity(p.stock!)}' : ''}'),
               onTap: () => _edit(p),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (p.trackStock)
+                  if (widget.mode.supportsStock)
                     IconButton(
-                      icon: const Icon(Icons.add_box_outlined),
-                      tooltip: 'Restock (+)',
-                      onPressed: () => _restock(p),
+                      icon: const Icon(Icons.add_circle_outline),
+                      tooltip: AppLang.t('Tambah stok', 'Add stock'),
+                      onPressed: () => _addStock(p),
                     ),
                   IconButton(
                     icon: const Icon(Icons.delete_outline),
-                    tooltip: AppLang.t('Hapus', 'Delete', zh: '删除', nan: '刣掉'),
+                    tooltip: AppLang.t('Hapus', 'Delete'),
                     onPressed: () => _delete(p),
                   ),
                 ],

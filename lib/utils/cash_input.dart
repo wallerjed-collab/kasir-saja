@@ -36,7 +36,7 @@ class CashInput extends StatelessWidget {
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: InputDecoration(
-            labelText: AppLang.t('Uang Diterima', 'Cash Received', zh: '实收现金', nan: '收的錢'),
+            labelText: AppLang.t('Uang Diterima', 'Cash Received'),
             prefixText: 'Rp ',
           ),
         ),
@@ -45,7 +45,7 @@ class CashInput extends StatelessWidget {
           spacing: 8,
           children: [
             ActionChip(
-              label: Text(AppLang.t('Uang Pas', 'Exact', zh: '刚好', nan: '拄拄好')),
+              label: Text(AppLang.t('Uang Pas', 'Exact')),
               onPressed: total > 0 ? () => _set(total) : null,
             ),
             for (final amount in const [10000, 20000, 50000, 100000])
@@ -60,8 +60,8 @@ class CashInput extends StatelessWidget {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               received >= total
-                  ? '${AppLang.t('Kembalian', 'Change', zh: '找零', nan: '找錢')}: ${formatRupiah(received - total)}'
-                  : '${AppLang.t('Uang kurang', 'Short by', zh: '还差', nan: '猶欠')}: ${formatRupiah(total - received)}',
+                  ? '${AppLang.t('Kembalian', 'Change')}: ${formatRupiah(received - total)}'
+                  : '${AppLang.t('Uang kurang', 'Short by')}: ${formatRupiah(total - received)}',
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.bold,
                     color: received >= total ? null : Colors.red.shade700,

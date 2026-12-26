@@ -117,7 +117,7 @@ class _DueListScreenState extends State<DueListScreen> {
           content: Text(
             AppLang.t(
               'Gagal memuat daftar tagihan: $e',
-              'Failed to load receivables: $e', zh: '账单加载失败:$e', nan: '數單載袂起來:$e',
+              'Failed to load receivables: $e',
             ),
           ),
         ),
@@ -134,14 +134,14 @@ class _DueListScreenState extends State<DueListScreen> {
       mode: widget.mode,
       type: TransactionType.repayment,
       itemName: payAmount >= customer.debt
-          ? AppLang.t('Pelunasan Kasbon (${customer.name})', 'Full Debt Settlement (${customer.name})', zh: '结清欠款(${customer.name})', nan: '欠數還清(${customer.name})')
-          : AppLang.t('Cicilan Kasbon (${customer.name})', 'Partial Debt Payment (${customer.name})', zh: '分期还款(${customer.name})', nan: '分期還數(${customer.name})'),
+          ? AppLang.t('Pelunasan Kasbon (${customer.name})', 'Full Debt Settlement (${customer.name})')
+          : AppLang.t('Cicilan Kasbon (${customer.name})', 'Partial Debt Payment (${customer.name})'),
       quantity: 1,
       unit: 'kali',
       unitPrice: payAmount,
       totalPrice: payAmount,
       paymentMethod: method,
-      note: AppLang.t('Dibayar dari Daftar Tagihan', 'Paid from the receivables list', zh: '在账单列表付款', nan: '佇數單清單付的'),
+      note: AppLang.t('Dibayar dari Tab Piutang', 'Paid from Receivables tab'),
     );
 
     if (!await _record(tx)) return;
@@ -151,8 +151,8 @@ class _DueListScreenState extends State<DueListScreen> {
         SnackBar(
           content: Text(
             payAmount >= customer.debt
-                ? AppLang.t('Utang ${customer.name} lunas & dihapus dari daftar piutang!', '${customer.name} debt settled!', zh: '${customer.name} 欠款已结清!', nan: '${customer.name} 的數還清矣!')
-                : AppLang.t('Cicilan ${WaHelper.formatRupiah(payAmount)} dicatat!', 'Installment ${WaHelper.formatRupiah(payAmount)} recorded!', zh: '已记录分期 ${WaHelper.formatRupiah(payAmount)}!', nan: '分期 ${WaHelper.formatRupiah(payAmount)} 記好矣!'),
+                ? AppLang.t('Utang ${customer.name} lunas & dihapus dari daftar piutang!', '${customer.name} debt settled!')
+                : AppLang.t('Cicilan ${WaHelper.formatRupiah(payAmount)} dicatat!', 'Installment ${WaHelper.formatRupiah(payAmount)} recorded!'),
           ),
         ),
       );
@@ -164,12 +164,12 @@ class _DueListScreenState extends State<DueListScreen> {
     final result = await showDialog<int>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(AppLang.t('Bayar / Cicil Utang', 'Pay / Settle Debt', zh: '还款 / 分期', nan: '還數 / 分期')),
+        title: Text(AppLang.t('Bayar / Cicil Utang', 'Pay / Settle Debt')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${customer.name} • ${AppLang.t('Sisa', 'Remaining', zh: '剩余', nan: '猶賰')}: ${WaHelper.formatRupiah(customer.debt)}'),
+            Text('${customer.name} • ${AppLang.t('Sisa', 'Remaining')}: ${WaHelper.formatRupiah(customer.debt)}'),
             const SizedBox(height: 12),
             TextField(
               controller: controller,
@@ -177,7 +177,7 @@ class _DueListScreenState extends State<DueListScreen> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               autofocus: true,
               decoration: InputDecoration(
-                labelText: AppLang.t('Nominal Bayar (Rp)', 'Payment Amount (Rp)', zh: '付款金额(Rp)', nan: '付款金額(Rp)'),
+                labelText: AppLang.t('Nominal Bayar (Rp)', 'Payment Amount (Rp)'),
                 prefixText: 'Rp ',
                 border: const OutlineInputBorder(),
               ),
@@ -187,7 +187,7 @@ class _DueListScreenState extends State<DueListScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+            child: Text(AppLang.t('Batal', 'Cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
@@ -197,7 +197,7 @@ class _DueListScreenState extends State<DueListScreen> {
                 Navigator.pop(ctx, val > customer.debt ? customer.debt : val);
               }
             },
-            child: Text(AppLang.t('Simpan Pembayaran', 'Save Payment', zh: '保存付款', nan: '儉付款')),
+            child: Text(AppLang.t('Simpan Pembayaran', 'Save Payment')),
           ),
         ],
       ),
@@ -216,12 +216,12 @@ class _DueListScreenState extends State<DueListScreen> {
       mode: widget.mode,
       type: TransactionType.containerOut,
       itemName: item ??
-          AppLang.t('$unit kembali (${customer.name})', '$unit returned (${customer.name})', zh: '$unit 已归还(${customer.name})', nan: '$unit 還矣(${customer.name})'),
+          AppLang.t('$unit kembali (${customer.name})', '$unit returned (${customer.name})'),
       quantity: count.toDouble(),
       unit: unit,
       unitPrice: 0,
       totalPrice: 0,
-      note: AppLang.t('Dikembalikan penuh', 'Fully returned', zh: '已全部归还', nan: '全部還矣'),
+      note: AppLang.t('Dikembalikan penuh', 'Fully returned'),
     );
 
     await _record(tx);
@@ -240,7 +240,7 @@ class _DueListScreenState extends State<DueListScreen> {
       return true;
     } catch (e) {
       messenger.showSnackBar(SnackBar(
-        content: Text(AppLang.t('Gagal menyimpan: $e', 'Failed to save: $e', zh: '保存失败:$e', nan: '儉袂落:$e')),
+        content: Text(AppLang.t('Gagal menyimpan: $e', 'Failed to save: $e')),
       ));
       await _loadDueCustomers();
       return false;
@@ -257,12 +257,12 @@ class _DueListScreenState extends State<DueListScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+            child: Text(AppLang.t('Batal', 'Cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(AppLang.t('Ya', 'Yes', zh: '是', nan: '是')),
+            child: Text(AppLang.t('Ya', 'Yes')),
           ),
         ],
       ),
@@ -273,8 +273,6 @@ class _DueListScreenState extends State<DueListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-          title: Text(AppLang.t('Daftar Tagihan', 'Receivables List', zh: '账单列表', nan: '數單清單'))),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _customers.isEmpty
@@ -284,7 +282,7 @@ class _DueListScreenState extends State<DueListScreen> {
                     child: Text(
                       AppLang.t(
                         'Semua beres!\nTidak ada kasbon atau pinjaman galon/tabung saat ini.',
-                        'All clear!\nNo unpaid debts or lent containers right now.', zh: '一切结清!\n目前没有欠款或借出的桶/瓶。', nan: '攏清矣!\n這馬無欠數,嘛無借出的桶矸。',
+                        'All clear!\nNo unpaid debts or lent containers right now.',
                       ),
                       textAlign: TextAlign.center,
                       style: const TextStyle(fontSize: 16, color: Colors.grey),
@@ -300,7 +298,7 @@ class _DueListScreenState extends State<DueListScreen> {
                     if (_visible.isEmpty)
                       Padding(
                         padding: const EdgeInsets.all(24),
-                        child: Text(AppLang.t('Tidak ada yang cocok.', 'No matches.', zh: '没有匹配项。', nan: '揣無。')),
+                        child: Text(AppLang.t('Tidak ada yang cocok.', 'No matches.')),
                       ),
                     Expanded(
                 child: RefreshIndicator(
@@ -348,7 +346,7 @@ class _DueListScreenState extends State<DueListScreen> {
                                     Chip(
                                       backgroundColor: Colors.red.shade600,
                                       label: Text(
-                                        '${AppLang.t('Sisa Utang', 'Debt', zh: '欠款', nan: '欠數')} ${WaHelper.formatRupiah(c.debt)}',
+                                        '${AppLang.t('Sisa Utang', 'Debt')} ${WaHelper.formatRupiah(c.debt)}',
                                         style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
@@ -357,11 +355,11 @@ class _DueListScreenState extends State<DueListScreen> {
                                     ),
                                 ],
                               ),
-                              Padding(padding: const EdgeInsets.only(top: 4), child: Text((c.phone ?? '').isNotEmpty ? 'WA: ${c.phone}' : AppLang.t('WA: belum diisi', 'WA: not set', zh: 'WA:未填', nan: 'WA:猶未填'), style: TextStyle(fontSize: 13, color: Colors.teal.shade800, fontWeight: FontWeight.w500))),
+                              Padding(padding: const EdgeInsets.only(top: 4), child: Text((c.phone ?? '').isNotEmpty ? 'WA: ${c.phone}' : AppLang.t('WA: belum diisi', 'WA: not set'), style: TextStyle(fontSize: 13, color: Colors.teal.shade800, fontWeight: FontWeight.w500))),
                               if ((c.address ?? '').isNotEmpty)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
-                                  child: Text('${AppLang.t('Alamat', 'Address', zh: '地址', nan: '地址')}: ${c.address}'),
+                                  child: Text('${AppLang.t('Alamat', 'Address')}: ${c.address}'),
                                 ),
                               if (latestItems.isNotEmpty)
                                 Padding(
@@ -376,8 +374,8 @@ class _DueListScreenState extends State<DueListScreen> {
                                   padding: const EdgeInsets.only(top: 6),
                                   child: Text(
                                     widget.mode == BusinessMode.rental
-                                        ? '${AppLang.t('Unit disewa', 'Units out', zh: '租出数量', nan: '租出的數量')}: ${c.containerBalance}'
-                                        : '${AppLang.t('Dipinjam', 'Lent', zh: '借出', nan: '借出')}: ${BusinessMode.amount(c.gallonBalance, 'galon')} • ${BusinessMode.amount(c.containerBalance, 'tabung')}',
+                                        ? '${AppLang.t('Unit disewa', 'Units out')}: ${c.containerBalance}'
+                                        : '${AppLang.t('Dipinjam', 'Lent')}: ${c.gallonBalance} galon • ${c.containerBalance} tabung',
                                     style: TextStyle(
                                       color: Colors.orange.shade800,
                                       fontWeight: FontWeight.w600,
@@ -386,7 +384,7 @@ class _DueListScreenState extends State<DueListScreen> {
                                 ),
                               for (final lot in lots)
                                 Text(
-                                  '${lot.isOverdue ? AppLang.t('TERLAMBAT • ', 'OVERDUE • ', zh: '逾期 • ', nan: '過期 • ') : ''}${lot.label}',
+                                  '${lot.isOverdue ? AppLang.t('TERLAMBAT • ', 'OVERDUE • ') : ''}${lot.label}',
                                   style: TextStyle(
                                     color: lot.isOverdue ? Colors.red.shade700 : null,
                                     fontWeight: lot.isOverdue ? FontWeight.bold : null,
@@ -404,14 +402,14 @@ class _DueListScreenState extends State<DueListScreen> {
                                     ),
                                     icon: const Icon(Icons.chat, size: 18),
                                     label: Text(widget.mode == BusinessMode.rental
-                                        ? AppLang.t('Kirim WA Pengingat', 'Send WA Reminder', zh: '发送 WA 提醒', nan: '寄 WA 提醒')
-                                        : AppLang.t('Kirim WA', 'Send WA', zh: '发送 WA', nan: '寄 WA')),
+                                        ? AppLang.t('Kirim WA Pengingat', 'Send WA Reminder')
+                                        : AppLang.t('Kirim WA', 'Send WA')),
                                     onPressed: () async {
                                       final summaryText = lots.isNotEmpty
                                           ? lots.map((l) => l.label).join(', ')
                                           : latestItems.isNotEmpty
                                           ? latestItems.replaceAll('\n', ', ')
-                                          : '${AppLang.t('Layanan', 'Service', zh: '服务', nan: '工課')} ${widget.mode.label}';
+                                          : '${AppLang.t('Layanan', 'Service')} ${widget.mode.name}';
                                       await sendBill(
                                         context,
                                         phone: c.phone ?? '',
@@ -433,7 +431,7 @@ class _DueListScreenState extends State<DueListScreen> {
                                     if (ShopProfile.qris.isNotEmpty)
                                       OutlinedButton.icon(
                                         icon: const Icon(Icons.qr_code, size: 18),
-                                        label: Text(AppLang.t('Bayar QRIS', 'Pay with QRIS', zh: 'QRIS 付款', nan: '用 QRIS 付')),
+                                        label: Text(AppLang.t('Bayar QRIS', 'Pay with QRIS')),
                                         onPressed: () async {
                                           if (await QrisScreen.show(context, c.debt)) {
                                             await _settleDebt(c, method: PaymentMethod.qris);
@@ -442,16 +440,16 @@ class _DueListScreenState extends State<DueListScreen> {
                                       ),
                                     OutlinedButton.icon(
                                       icon: const Icon(Icons.payments_outlined, size: 18),
-                                      label: Text(AppLang.t('Cicil / Bayar', 'Pay Part', zh: '分期 / 付款', nan: '分期 / 付款')),
+                                      label: Text(AppLang.t('Cicil / Bayar', 'Pay Part')),
                                       onPressed: () => _showPartialPayDialog(c),
                                     ),
                                     OutlinedButton.icon(
                                       icon: const Icon(Icons.check_circle_outline, size: 18),
-                                      label: Text(AppLang.t('Tandai Lunas', 'Mark Paid', zh: '标记已付清', nan: '記付清')),
+                                      label: Text(AppLang.t('Tandai Lunas', 'Mark Paid')),
                                       onPressed: () async {
                                         if (await _confirm(AppLang.t(
                                             '${c.name} melunasi ${WaHelper.formatRupiah(c.debt)} secara tunai?',
-                                            '${c.name} pays ${WaHelper.formatRupiah(c.debt)} in cash?', zh: '${c.name} 用现金付 ${WaHelper.formatRupiah(c.debt)}?', nan: '${c.name} 用現金付 ${WaHelper.formatRupiah(c.debt)}?'))) {
+                                            '${c.name} pays ${WaHelper.formatRupiah(c.debt)} in cash?'))) {
                                           await _settleDebt(c);
                                         }
                                       },
@@ -468,14 +466,14 @@ class _DueListScreenState extends State<DueListScreen> {
                                       OutlinedButton.icon(
                                         icon: const Icon(Icons.undo, size: 18),
                                         label: Text(unit == 'unit'
-                                            ? AppLang.t('Unit Kembali', 'Unit Returned', zh: '物品归还', nan: '物件還轉來')
+                                            ? AppLang.t('Unit Kembali', 'Unit Returned')
                                             : unit == 'galon'
-                                            ? AppLang.t('Galon Kembali', 'Gallons Back', zh: '水桶归还', nan: '水桶還轉來')
-                                            : AppLang.t('Tabung Kembali', 'Cylinders Back', zh: '煤气瓶归还', nan: '瓦斯矸還轉來')),
+                                            ? AppLang.t('Galon Kembali', 'Gallons Back')
+                                            : AppLang.t('Tabung Kembali', 'Cylinders Back')),
                                         onPressed: () async {
                                           if (await _confirm(AppLang.t(
                                               '$count $unit dari ${c.name} sudah kembali semua?',
-                                              'All $count $unit returned by ${c.name}?', zh: '${c.name} 的 $count $unit 已全部归还?', nan: '${c.name} 的 $count $unit 攏還矣?'))) {
+                                              'All $count $unit returned by ${c.name}?'))) {
                                             await _returnContainers(c, unit, count);
                                           }
                                         },
@@ -483,11 +481,11 @@ class _DueListScreenState extends State<DueListScreen> {
                                   for (final lot in lots)
                                     OutlinedButton.icon(
                                       icon: const Icon(Icons.undo, size: 18),
-                                      label: Text('${AppLang.t('Kembali', 'Returned', zh: '归还', nan: '還轉來')}: ${lot.item} x${lot.count}'),
+                                      label: Text('${AppLang.t('Kembali', 'Returned')}: ${lot.item} x${lot.count}'),
                                       onPressed: () async {
                                         if (await _confirm(AppLang.t(
                                             '${lot.item} x${lot.count} sudah dikembalikan ${c.name}?',
-                                            '${c.name} returned ${lot.item} x${lot.count}?', zh: '${c.name} 已归还 ${lot.item} x${lot.count}?', nan: '${c.name} 已經還 ${lot.item} x${lot.count}?'))) {
+                                            '${c.name} returned ${lot.item} x${lot.count}?'))) {
                                           await _returnContainers(c, 'unit', lot.count, item: lot.item);
                                         }
                                       },

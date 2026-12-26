@@ -49,7 +49,7 @@ class QrisScreen extends StatelessWidget {
           Text(
             AppLang.t(
                 'Pastikan uang sudah masuk di aplikasi merchant atau bank Anda sebelum menekan tombol.',
-                'Check your merchant or bank app before confirming.', zh: '确认前请在商户或银行应用中核实到账。', nan: '確認進前,請佇銀行抑商戶 app 查錢有入無。'),
+                'Check your merchant or bank app before confirming.'),
             textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.black87),
           ),
@@ -57,8 +57,8 @@ class QrisScreen extends StatelessWidget {
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
             child: Text(recorded
-                ? AppLang.t('Selesai', 'Done', zh: '完成', nan: '好矣')
-                : AppLang.t('Uang Sudah Masuk', 'Payment Received', zh: '款项已到账', nan: '錢入來矣')),
+                ? AppLang.t('Selesai', 'Done')
+                : AppLang.t('Uang Sudah Masuk', 'Payment Received')),
           ),
         ],
       ),

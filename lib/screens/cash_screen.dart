@@ -39,7 +39,7 @@ class _CashScreenState extends State<CashScreen> {
       .showSnackBar(SnackBar(content: Text(text)));
 
   String get _short => AppLang.t(
-      'Saldo kas tidak cukup.', 'Not enough cash in the box.', zh: '现金箱余额不足。', nan: '錢櫃的錢無夠。');
+      'Saldo kas tidak cukup.', 'Not enough cash in the box.');
 
   Future<void> _add(bool isIn) async {
     final amount = TextEditingController();
@@ -49,8 +49,8 @@ class _CashScreenState extends State<CashScreen> {
       builder: (ctx) => AlertDialog(
         scrollable: true,
         title: Text(isIn
-            ? AppLang.t('Kas Masuk', 'Cash In', zh: '收入现金', nan: '入錢')
-            : AppLang.t('Kas Keluar', 'Cash Out', zh: '支出现金', nan: '出錢')),
+            ? AppLang.t('Kas Masuk', 'Cash In')
+            : AppLang.t('Kas Keluar', 'Cash Out')),
         content: Column(
           children: [
             TextField(
@@ -59,21 +59,21 @@ class _CashScreenState extends State<CashScreen> {
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
-                  labelText: AppLang.t('Nominal', 'Amount', zh: '金额', nan: '金額'),
+                  labelText: AppLang.t('Nominal', 'Amount'),
                   prefixText: 'Rp '),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: note,
               decoration: InputDecoration(
-                  labelText: AppLang.t('Keterangan *', 'Description *', zh: '说明 *', nan: '說明 *')),
+                  labelText: AppLang.t('Keterangan *', 'Description *')),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+            child: Text(AppLang.t('Batal', 'Cancel')),
           ),
           TextButton(
             onPressed: () {
@@ -84,7 +84,7 @@ class _CashScreenState extends State<CashScreen> {
               }
               Navigator.pop(ctx, true);
             },
-            child: Text(AppLang.t('Simpan', 'Save', zh: '保存', nan: '儉起來')),
+            child: Text(AppLang.t('Simpan', 'Save')),
           ),
         ],
       ),
@@ -103,15 +103,15 @@ class _CashScreenState extends State<CashScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         content: Text(AppLang.t(
-            'Hapus catatan "${row['note']}"?', 'Delete "${row['note']}"?', zh: '删除“${row['note']}”?', nan: '欲刣掉「${row['note']}」?')),
+            'Hapus catatan "${row['note']}"?', 'Delete "${row['note']}"?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+            child: Text(AppLang.t('Batal', 'Cancel')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(AppLang.t('Hapus', 'Delete', zh: '删除', nan: '刣掉')),
+            child: Text(AppLang.t('Hapus', 'Delete')),
           ),
         ],
       ),
@@ -127,7 +127,7 @@ class _CashScreenState extends State<CashScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(AppLang.t('Kas Kecil', 'Petty Cash', zh: '小额现金', nan: '零星現金'))),
+      appBar: AppBar(title: Text(AppLang.t('Kas Kecil', 'Petty Cash'))),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
@@ -135,7 +135,7 @@ class _CashScreenState extends State<CashScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               Text(
-                '${AppLang.t('Saldo', 'Balance', zh: '余额', nan: '餘額')}: ${formatRupiah(_balance)}',
+                '${AppLang.t('Saldo', 'Balance')}: ${formatRupiah(_balance)}',
                 style:
                     const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
               ),
@@ -146,7 +146,7 @@ class _CashScreenState extends State<CashScreen> {
                     child: FilledButton.icon(
                       onPressed: () => _add(true),
                       icon: const Icon(Icons.add),
-                      label: Text(AppLang.t('Kas Masuk', 'Cash In', zh: '收入现金', nan: '入錢')),
+                      label: Text(AppLang.t('Kas Masuk', 'Cash In')),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -154,7 +154,7 @@ class _CashScreenState extends State<CashScreen> {
                     child: OutlinedButton.icon(
                       onPressed: () => _add(false),
                       icon: const Icon(Icons.remove),
-                      label: Text(AppLang.t('Kas Keluar', 'Cash Out', zh: '支出现金', nan: '出錢')),
+                      label: Text(AppLang.t('Kas Keluar', 'Cash Out')),
                     ),
                   ),
                 ],

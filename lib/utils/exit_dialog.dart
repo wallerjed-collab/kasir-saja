@@ -9,15 +9,15 @@ Future<void> confirmExit(BuildContext context) async {
   final exit = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      content: Text(AppLang.t('Ingin keluar dari aplikasi?', 'Exit app?', zh: '要退出应用吗?', nan: '欲離開 app?')),
+      content: Text(AppLang.t('Ingin keluar dari aplikasi?', 'Exit app?')),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
-          child: Text(AppLang.t('Batal', 'Cancel', zh: '取消', nan: '取消')),
+          child: Text(AppLang.t('Batal', 'Cancel')),
         ),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
-          child: Text(AppLang.t('Keluar', 'Exit', zh: '退出', nan: '離開')),
+          child: Text(AppLang.t('Keluar', 'Exit')),
         ),
       ],
     ),

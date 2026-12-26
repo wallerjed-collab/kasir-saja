@@ -55,13 +55,13 @@ Future<void> sendBill(
           children: [
             for (final (key, icon, label, enabled) in [
               ('transfer', Icons.account_balance,
-                  AppLang.t('Tagih dengan Info Transfer', 'Bill with transfer info', zh: '附转账信息催款', nan: '附轉數資料催數'), hasBank),
+                  AppLang.t('Tagih dengan Info Transfer', 'Bill with transfer info'), hasBank),
               ('image', Icons.qr_code,
-                  AppLang.t('Tagih dengan QRIS (bagikan gambar)', 'Bill with QRIS (share image)', zh: '附 QRIS 催款(分享图片)', nan: '附 QRIS 催數(分享圖)'), hasQris),
+                  AppLang.t('Tagih dengan QRIS (bagikan gambar)', 'Bill with QRIS (share image)'), hasQris),
               ('screen', Icons.qr_code_scanner,
-                  AppLang.t('Tampilkan QRIS di layar', 'Show QRIS on screen', zh: '在屏幕显示 QRIS', nan: '佇螢幕顯示 QRIS'), hasQris),
+                  AppLang.t('Tampilkan QRIS di layar', 'Show QRIS on screen'), hasQris),
               ('plain', Icons.chat,
-                  AppLang.t('Kirim tanpa info bayar', 'Send without payment info', zh: '不附付款信息发送', nan: '無附付款資料就寄'), true),
+                  AppLang.t('Kirim tanpa info bayar', 'Send without payment info'), true),
             ])
               ListTile(
                 enabled: enabled,
@@ -69,7 +69,7 @@ Future<void> sendBill(
                 title: Text(label),
                 subtitle: enabled
                     ? null
-                    : Text(AppLang.t('Lengkapi Profil Usaha dulu', 'Complete the profile first', zh: '请先完善营业资料', nan: '請先填好生理資料')),
+                    : Text(AppLang.t('Lengkapi Profil Usaha dulu', 'Complete the profile first')),
                 onTap: () => Navigator.pop(ctx, key),
               ),
           ],
@@ -81,7 +81,7 @@ Future<void> sendBill(
   }
 
   if (choice == 'screen') {
-    // The cashier records the payment from the receivables list.
+    // The cashier records the payment from the Receivables tab.
     await QrisScreen.show(context, debt);
     return;
   }
@@ -104,6 +104,6 @@ Future<void> sendBill(
     await _notice(
         context,
         AppLang.t('Nomor WA kosong atau WhatsApp tidak dapat dibuka.',
-            'Number is empty or WhatsApp could not be opened.', zh: '号码为空或无法打开 WhatsApp。', nan: '號碼空的抑是 WhatsApp 開袂起來。'));
+            'Number is empty or WhatsApp could not be opened.'));
   }
 }
