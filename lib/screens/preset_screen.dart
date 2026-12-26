@@ -76,6 +76,12 @@ class _PresetScreenState extends State<PresetScreen> {
                     labelText: AppLang.t('Harga Satuan', 'Unit Price', zh: '单价', nan: '單價'),
                     prefixText: 'Rp '),
               ),
+              if (widget.mode.supportsStock) SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(AppLang.t('Lacak stok', 'Track stock', zh: '跟踪库存', nan: '追蹤存貨')),
+                value: track,
+                onChanged: (v) => setLocal(() => track = v),
+              ),
               const SizedBox(height: 12),
               TextField(
                 controller: cost,
@@ -86,13 +92,8 @@ class _PresetScreenState extends State<PresetScreen> {
                         'Harga Modal (opsional)', 'Cost Price (optional)', zh: '成本价(可选)', nan: '本錢價(會使毋填)'),
                     prefixText: 'Rp '),
               ),
-              if (widget.mode.supportsStock) SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(AppLang.t('Lacak stok', 'Track stock', zh: '跟踪库存', nan: '追蹤存貨')),
-                value: track,
-                onChanged: (v) => setLocal(() => track = v),
-              ),
               if (track) ...[
+                const SizedBox(height: 12),
                 TextField(
                   controller: stock,
                   keyboardType:
@@ -222,14 +223,31 @@ class _PresetScreenState extends State<PresetScreen> {
     final added = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text('Restock • ${presetName(preset.itemName)}'),
-        content: TextField(
-          controller: amount,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(
-              labelText: AppLang.t('Jumlah tambahan', 'Quantity to add', zh: '增加数量', nan: '欲加的數量'),
-              suffixText: BusinessMode.unitLabel(preset.unit)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final n in const [1, 5, 10])
+                  ActionChip(
+                    label: Text('+$n'),
+                    onPressed: () => Navigator.pop(ctx, n.toDouble()),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: amount,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                  labelText: AppLang.t('Jumlah tambahan', 'Quantity to add', zh: '增加数量', nan: '欲加的數量'),
+                  suffixText: BusinessMode.unitLabel(preset.unit)),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -307,7 +325,7 @@ class _PresetScreenState extends State<PresetScreen> {
                 children: [
                   if (p.trackStock)
                     IconButton(
-                      icon: const Icon(Icons.add_box_outlined),
+                      icon: const Icon(Icons.add_circle_outline),
                       tooltip: 'Restock (+)',
                       onPressed: () => _restock(p),
                     ),

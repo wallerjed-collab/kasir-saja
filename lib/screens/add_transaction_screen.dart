@@ -45,7 +45,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _qtyController = TextEditingController(text: '1');
   final TextEditingController _priceController = TextEditingController();
-  final TextEditingController _costController = TextEditingController();
   final TextEditingController _amountController = TextEditingController();
   final TextEditingController _newCustomerNameController = TextEditingController();
   final TextEditingController _newCustomerPhoneController = TextEditingController();
@@ -94,7 +93,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     _cashController.dispose();
     _qtyController.dispose();
     _priceController.dispose();
-    _costController.dispose();
     _amountController.dispose();
     _newCustomerNameController.dispose();
     _newCustomerPhoneController.dispose();
@@ -133,7 +131,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       _unit = preset.unit;
       _priceController.text =
           preset.unitPrice > 0 ? '${preset.unitPrice}' : '';
-      _costController.text = '${preset.costPrice ?? ''}';
       _qtyController.text = formatQuantity(preset.defaultQty);
       // Keep "Kasbon" if the cashier already chose it.
       if (_type != TransactionType.credit) _type = TransactionType.sale;
@@ -242,6 +239,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         shrinkWrap: true,
         padding: const EdgeInsets.all(16),
         children: [
+          TextButton.icon(
+            icon: const Icon(Icons.tune),
+            label: Text(AppLang.t('Tambah / Kelola', 'Add / Manage', zh: '添加 / 管理', nan: '加 / 管理')),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _managePresets();
+            },
+          ),
           if (_presets.every(_isAddon))
             Text(AppLang.t('Belum ada preset. Ketuk Tambah / Kelola.',
                 'No presets yet. Tap Add / Manage.', zh: '暂无预设,请点“添加 / 管理”。', nan: '猶無預設,請揤「加 / 管理」。')),
@@ -251,6 +256,66 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       ),
     );
     if (picked != null && mounted) _applyPreset(picked);
+  }
+
+  Future<void> _managePresets() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => PresetScreen(mode: widget.mode)),
+    );
+    await _loadLookups();
+  }
+
+  Widget _bottomBar(int cartTotal) {
+    final int? amount = switch (_type) {
+      TransactionType.sale || TransactionType.credit => cartTotal,
+      TransactionType.repayment => int.tryParse(_amountController.text) ?? 0,
+      TransactionType.containerIn => _quantity.round() * _fee,
+      TransactionType.containerOut => null,
+    };
+    // The padding keeps the bar above the keyboard.
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Material(
+        elevation: 8,
+        color: Colors.white,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (amount != null) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(AppLang.t('Total', 'Total', zh: '合计', nan: '總計')),
+                      Text(
+                        formatRupiah(amount),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleLarge
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                FilledButton.icon(
+                  onPressed: _saving ? null : _save,
+                  icon: const Icon(Icons.check),
+                  label: Text(_saving
+                      ? AppLang.t('Menyimpan...', 'Saving...', zh: '保存中…', nan: '咧儉…')
+                      : AppLang.t('Simpan Transaksi', 'Save Transaction', zh: '保存交易', nan: '儉交易')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _choice(String label, bool selected, VoidCallback onTap) =>
@@ -372,7 +437,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         unitPrice: _unitPrice,
         note: note.isEmpty ? null : note,
         imagePath: _imageFor(name),
-        costPrice: int.tryParse(_costController.text),
+        costPrice: _presetFor(name, _unit)?.costPrice,
         presetId: (_presetFor(name, _unit)?.trackStock ?? false)
             ? _presetFor(name, _unit)!.id
             : null,
@@ -408,7 +473,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       _cart.addAll(lines);
       _nameController.clear();
       _priceController.clear();
-      _costController.clear();
       _qtyController.text = '1';
       _noteController.clear();
       _partNameController.clear();
@@ -650,48 +714,31 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         title: Text(
           '${widget.mode.actionLabel} • ${widget.mode.label}',
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.tune),
+            tooltip: AppLang.t('Tambah / Kelola', 'Add / Manage', zh: '添加 / 管理', nan: '加 / 管理'),
+            onPressed: _managePresets,
+          ),
+        ],
       ),
-      body: Align(
+      bottomNavigationBar: _bottomBar(total),
+      body: Theme(
+        data: Theme.of(context).copyWith(
+          visualDensity: VisualDensity.compact,
+          inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
+                isDense: true,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              ),
+        ),
+        child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
         child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  AppLang.t('Preset Cepat', 'Quick Presets', zh: '快捷预设', nan: '快速預設'),
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              TextButton.icon(
-                icon: const Icon(Icons.tune),
-                label: Text(AppLang.t('Tambah / Kelola', 'Add / Manage', zh: '添加 / 管理', nan: '加 / 管理')),
-                onPressed: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => PresetScreen(mode: widget.mode),
-                    ),
-                  );
-                  await _loadLookups();
-                },
-              ),
-            ],
-          ),
-          FilledButton.icon(
-            onPressed: _pickPreset,
-            icon: const Icon(Icons.list_alt),
-            label: Text(switch (widget.mode) {
-              BusinessMode.katering => AppLang.t('Pilih Menu', 'Choose Menu', zh: '选择菜单', nan: '揀菜色'),
-              BusinessMode.servis => AppLang.t('Pilih Jasa', 'Choose Service', zh: '选择服务', nan: '揀工課'),
-              BusinessMode.sekolah =>
-                AppLang.t('Pilih Administrasi', 'Choose Fee', zh: '选择费用', nan: '揀費用'),
-              _ => AppLang.t('Pilih Preset', 'Choose Preset', zh: '选择预设', nan: '揀預設'),
-            }),
-          ),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -708,7 +755,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           if (widget.mode.tracksLoans) ...[
             Wrap(
               spacing: 8,
@@ -729,7 +776,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                     () => _changeType(TransactionType.containerOut)),
               ],
             ),
-            const Divider(),
+            const Divider(height: 10),
           ],
           Wrap(
             spacing: 8,
@@ -754,7 +801,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         () => setState(() => _kind = 'tabung')),
                   ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           DropdownButtonFormField<int?>(
             initialValue: _customerId,
             decoration: InputDecoration(
@@ -821,21 +868,33 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             ),
           ],
           if (isLineItem || widget.mode == BusinessMode.rental) ...[
-            const SizedBox(height: 12),
-            TextField(
-              controller: _nameController,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: AppLang.t('Nama Item', 'Item Name', zh: '商品名称', nan: '貨名'),
-                prefixIcon: _imageFor(_nameController.text) == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: PresetThumb(
-                            path: _imageFor(_nameController.text)),
-                      ),
-                border: const OutlineInputBorder(),
-              ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _nameController,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: AppLang.t('Nama Item', 'Item Name', zh: '商品名称', nan: '貨名'),
+                      prefixIcon: _imageFor(_nameController.text) == null
+                          ? null
+                          : Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: PresetThumb(
+                                  path: _imageFor(_nameController.text)),
+                            ),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  onPressed: _pickPreset,
+                  icon: const Icon(Icons.list_alt),
+                  tooltip: AppLang.t('Pilih Preset', 'Choose Preset', zh: '选择预设', nan: '揀預設'),
+                ),
+              ],
             ),
           ],
           if (isLineItem && widget.mode == BusinessMode.sekolah) ...[
@@ -892,6 +951,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           if (_type == TransactionType.repayment)
             TextField(
               controller: _amountController,
+              onChanged: (_) => setState(() {}),
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
@@ -952,42 +1012,22 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             ),
           ],
           if (isLineItem) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _priceController,
-                    onChanged: (_) => setState(() {}),
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(
-                      labelText: AppLang.t('Harga Satuan', 'Unit Price', zh: '单价', nan: '單價'),
-                      prefixText: 'Rp ',
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    controller: _costController,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(
-                      labelText: AppLang.t(
-                          'Harga Modal (opsional)', 'Cost Price (optional)', zh: '成本价(可选)', nan: '本錢價(會使毋填)'),
-                      prefixText: 'Rp ',
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-              ],
+            const SizedBox(height: 10),
+            TextField(
+              controller: _priceController,
+              onChanged: (_) => setState(() {}),
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: AppLang.t('Harga Satuan', 'Unit Price', zh: '单价', nan: '單價'),
+                prefixText: 'Rp ',
+                border: const OutlineInputBorder(),
+              ),
             ),
           ],
           if (_type == TransactionType.sale ||
               _type == TransactionType.repayment) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
             SegmentedButton<PaymentMethod>(
               segments: [
                 for (final method in PaymentMethod.values)
@@ -1002,7 +1042,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             ),
           ],
           if (isLineItem) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: _saving ? null : _addToCart,
               icon: const Icon(Icons.add_shopping_cart),
@@ -1028,25 +1068,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   ),
                 ),
             ],
-            const SizedBox(height: 12),
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(AppLang.t('Total', 'Total', zh: '合计', nan: '總計')),
-                    Text(
-                      formatRupiah(total),
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           ],
           if (widget.mode == BusinessMode.rental &&
               _type == TransactionType.containerOut)
@@ -1190,31 +1211,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         () => setState(() => _paymentMethod = m)),
               ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              '${AppLang.t('Total sewa', 'Total fee', zh: '租金合计', nan: '租金總計')}: ${formatRupiah(_quantity.round() * _fee)}',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
           ],
           if (_takesCash) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
             CashInput(
               controller: _cashController,
               total: isLineItem ? total : _quantity.round() * _fee,
               onChanged: () => setState(() {}),
             ),
           ],
-          const SizedBox(height: 20),
-          FilledButton.icon(
-            onPressed: _saving ? null : _save,
-            icon: const Icon(Icons.check),
-            label: Text(
-              _saving
-                  ? AppLang.t('Menyimpan...', 'Saving...', zh: '保存中…', nan: '咧儉…')
-                  : AppLang.t('Simpan Transaksi', 'Save Transaction', zh: '保存交易', nan: '儉交易'),
-            ),
-          ),
         ],
+      ),
       ),
       ),
       ),
