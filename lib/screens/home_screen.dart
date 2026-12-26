@@ -14,6 +14,7 @@ import '../utils/language_button.dart';
 import '../utils/period.dart';
 import 'customers_screen.dart';
 import 'preset_screen.dart';
+import 'profit_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -283,6 +284,7 @@ class _SummaryTabState extends State<_SummaryTab>
       _StatCard(
         icon: Icons.trending_up,
         label: AppLang.t('Estimasi Laba Bersih', 'Estimated Net Profit', zh: '预估净利润', nan: '估計淨利'),
+        onTap: () => _open(ProfitScreen(mode: mode, period: _period)),
         value: formatRupiah(summary.netProfit),
         caption: summary.uncostedCount > 0
             ? AppLang.t('${summary.uncostedCount} item tanpa modal',
@@ -309,18 +311,11 @@ class _SummaryTabState extends State<_SummaryTab>
         color: Colors.indigo,
       ),
       _StatCard(
-        icon: Icons.note_add_outlined,
-        label: AppLang.t('Piutang Baru', 'New Receivables', zh: '新增应收', nan: '新欠數'),
-        value: formatRupiah(summary.debtAdded),
-        caption: period,
-        color: Colors.orange,
-      ),
-      _StatCard(
         icon: Icons.savings_outlined,
         label: AppLang.t('Total Piutang', 'Total Receivables', zh: '应收总额', nan: '總欠數'),
         onTap: () => _open(DueListScreen(mode: mode)),
         value: formatRupiah(summary.debtOutstanding),
-        caption: AppLang.t('ketuk untuk menagih', 'tap to collect', zh: '点此催收', nan: '揤遮收數'),
+        caption: AppLang.t('baru ${formatRupiah(summary.debtAdded)}', 'new ${formatRupiah(summary.debtAdded)}', zh: '新增 ${formatRupiah(summary.debtAdded)}', nan: '新 ${formatRupiah(summary.debtAdded)}'),
         color: Colors.deepOrange,
       ),
       if (mode == BusinessMode.pangkas || mode == BusinessMode.steam)

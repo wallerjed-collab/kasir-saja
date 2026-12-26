@@ -77,7 +77,8 @@ class Preset {
       createdAt: (map['created_at'] as String?) ?? '',
       imagePath: map['image_path'] as String?,
       costPrice: map['cost_price'] as int?,
-      trackStock: ((map['track_stock'] as int?) ?? 0) == 1,
+      trackStock: ((map['track_stock'] as int?) ?? 0) == 1 &&
+          BusinessMode.fromValue(map['mode'] as String).supportsStock,
       stockQty: (map['stock_qty'] as num?)?.toDouble() ?? 0,
       minStock: (map['min_stock'] as num?)?.toDouble() ?? 0,
     );

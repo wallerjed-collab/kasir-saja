@@ -60,6 +60,12 @@ class BusinessMode {
 
   bool get tracksLoans => this == galon || this == rental;
 
+  /// Modes that sell physical goods, so stock can be counted. Custom
+  /// businesses may sell goods too.
+  bool get supportsStock =>
+      isCustom ||
+      const {galon, warung, katering, online_shop, coffee_shop}.contains(this);
+
   /// Modes whose orders are finished later (in progress / done).
   bool get tracksWorkStatus =>
       this == laundry || this == servis || this == online_shop;

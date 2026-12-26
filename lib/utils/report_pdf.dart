@@ -15,7 +15,6 @@ import '../models/transaction.dart';
 import 'app_lang.dart';
 import 'currency_formatter.dart';
 import 'date_helper.dart';
-import 'qris_helper.dart';
 import 'receipt_image.dart';
 import 'shop_profile.dart';
 
@@ -90,17 +89,6 @@ Future<void> printReceipt(Receipt r) async {
             ShopProfile.accountNumber.isNotEmpty)
           pw.Text(_latin(
               '${ShopProfile.bankName} ${ShopProfile.accountNumber} a.n. ${ShopProfile.accountHolder}')),
-        if (r.paymentMethod == PaymentMethod.qris &&
-            ShopProfile.qris.isNotEmpty &&
-            r.total > 0)
-          pw.Center(
-            child: pw.BarcodeWidget(
-              barcode: pw.Barcode.qrCode(),
-              data: QrisHelper.withAmount(ShopProfile.qris, r.total),
-              width: 150,
-              height: 150,
-            ),
-          ),
         pw.SizedBox(height: 8),
         pw.Text(AppLang.t('Terima kasih!', 'Thank you!', zh: '谢谢惠顾!', nan: '多謝!'),
             textAlign: pw.TextAlign.center),
@@ -298,6 +286,14 @@ Future<void> shareExcel(BusinessMode mode, String period) async {
     return '<row>$cells</row>';
   }
 
+  await _shareXlsx(rows.map(row).join(), 'jurnal-${mode.name}-$period');
+}
+
+/// Zips [sheetRows] into a one-sheet workbook and opens the share sheet.
+Future<void> _shareXlsx(String sheetRows, String name,
+    {String sheetName = 'Jurnal',
+    String cols =
+        '<cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="2" width="24" customWidth="1"/><col min="3" max="3" width="48" customWidth="1"/><col min="4" max="4" width="6" customWidth="1"/><col min="5" max="6" width="20" customWidth="1"/></cols>'}) async {
   const ns = 'http://schemas.openxmlformats.org';
   const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
   final files = {
@@ -306,13 +302,13 @@ Future<void> shareExcel(BusinessMode mode, String period) async {
     '_rels/.rels':
         '<Relationships xmlns="$ns/package/2006/relationships"><Relationship Id="rId1" Type="$ns/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     'xl/workbook.xml':
-        '<workbook xmlns="$ns/spreadsheetml/2006/main" xmlns:r="$ns/officeDocument/2006/relationships"><sheets><sheet name="Jurnal" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        '<workbook xmlns="$ns/spreadsheetml/2006/main" xmlns:r="$ns/officeDocument/2006/relationships"><sheets><sheet name="$sheetName" sheetId="1" r:id="rId1"/></sheets></workbook>',
     'xl/_rels/workbook.xml.rels':
         '<Relationships xmlns="$ns/package/2006/relationships"><Relationship Id="rId1" Type="$ns/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="$ns/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
     'xl/styles.xml':
         '<styleSheet xmlns="$ns/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;Rp &quot;#,##0.00"/></numFmts><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>',
     'xl/worksheets/sheet1.xml':
-        '<worksheet xmlns="$ns/spreadsheetml/2006/main"><cols><col min="1" max="1" width="22" customWidth="1"/><col min="2" max="2" width="24" customWidth="1"/><col min="3" max="3" width="48" customWidth="1"/><col min="4" max="4" width="6" customWidth="1"/><col min="5" max="6" width="20" customWidth="1"/></cols><sheetData>${rows.map(row).join()}</sheetData></worksheet>',
+        '<worksheet xmlns="$ns/spreadsheetml/2006/main">$cols<sheetData>$sheetRows</sheetData></worksheet>',
   };
   final archive = Archive();
   files.forEach((name, xml) {
@@ -321,7 +317,75 @@ Future<void> shareExcel(BusinessMode mode, String period) async {
   });
   final Object? zip = ZipEncoder().encode(archive);
   final dir = await getTemporaryDirectory();
-  final file = File('${dir.path}/jurnal-${mode.name}-$period.xlsx');
+  final file = File('${dir.path}/$name.xlsx');
   await file.writeAsBytes(zip! as List<int>);
   await Share.shareXFiles([XFile(file.path)]);
+}
+
+List<String> _profitHeaders() => [
+      AppLang.t('Periode', 'Period', zh: '期间', nan: '期間'),
+      AppLang.t('Omzet', 'Sales', zh: '营业额', nan: '收入'),
+      AppLang.t('Modal', 'Cost', zh: '成本', nan: '本錢'),
+      AppLang.t('Kas Keluar', 'Cash Out', zh: '现金支出', nan: '現金支出'),
+      AppLang.t('Laba Bersih', 'Net Profit', zh: '净利润', nan: '淨利'),
+    ];
+
+List<(String, List<int>)> _profitRows(List<ProfitRow> rows) {
+  (String, List<int>) line(String label, int sales, int cost, int expense) =>
+      (label, [sales, cost, expense, sales - cost - expense]);
+  return [
+    for (final r in rows) line(r.label, r.sales, r.cost, r.expense),
+    line(
+        'Total',
+        rows.fold(0, (sum, r) => sum + r.sales),
+        rows.fold(0, (sum, r) => sum + r.cost),
+        rows.fold(0, (sum, r) => sum + r.expense)),
+  ];
+}
+
+String _profitTitle(BusinessMode mode, String range) =>
+    '${AppLang.t('Laba Bersih', 'Net Profit', zh: '净利润', nan: '淨利')} ${mode.label} | $range';
+
+Future<void> printProfit(
+    BusinessMode mode, String range, List<ProfitRow> rows) async {
+  final (headers, title) =
+      AppLang.latin(() => (_profitHeaders(), _profitTitle(mode, range)));
+  final doc = pw.Document();
+  doc.addPage(pw.MultiPage(
+    pageFormat: PdfPageFormat.a4,
+    build: (_) => [
+      ..._logo(),
+      pw.Center(child: pw.Text(_latin(ShopProfile.name))),
+      pw.Center(child: pw.Text(_latin(title))),
+      pw.SizedBox(height: 12),
+      pw.TableHelper.fromTextArray(
+        headers: headers,
+        cellStyle: const pw.TextStyle(fontSize: 8),
+        headerStyle: const pw.TextStyle(fontSize: 8),
+        data: [
+          for (final (label, values) in _profitRows(rows))
+            [label, for (final v in values) formatRupiah(v)],
+        ],
+      ),
+    ],
+  ));
+  await Printing.layoutPdf(
+      onLayout: (_) => doc.save(), name: 'laba-${mode.name}.pdf');
+}
+
+Future<void> shareProfitExcel(
+    BusinessMode mode, String range, List<ProfitRow> rows) async {
+  String text(String v) => '<c t="inlineStr"><is><t xml:space="preserve">'
+      '${v.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}'
+      '</t></is></c>';
+  final sheet = [
+    text(ShopProfile.name),
+    text(_profitTitle(mode, range)),
+    _profitHeaders().map(text).join(),
+    for (final (label, values) in _profitRows(rows))
+      '${text(label)}${values.map((v) => '<c s="1"><v>$v</v></c>').join()}',
+  ].map((cells) => '<row>$cells</row>').join();
+  await _shareXlsx(sheet, 'laba-${mode.name}',
+      sheetName: 'Laba',
+      cols: '<cols><col min="1" max="5" width="22" customWidth="1"/></cols>');
 }

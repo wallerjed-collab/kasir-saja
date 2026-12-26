@@ -86,7 +86,7 @@ class _PresetScreenState extends State<PresetScreen> {
                         'Harga Modal (opsional)', 'Cost Price (optional)', zh: '成本价(可选)', nan: '本錢價(會使毋填)'),
                     prefixText: 'Rp '),
               ),
-              SwitchListTile(
+              if (widget.mode.supportsStock) SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(AppLang.t('Lacak stok', 'Track stock', zh: '跟踪库存', nan: '追蹤存貨')),
                 value: track,

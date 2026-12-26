@@ -136,6 +136,9 @@ class PeriodSummary {
   final int serviceCount;
 }
 
+/// Sales, cost and petty cash spent for one day or month.
+typedef ProfitRow = ({String label, int sales, int cost, int expense});
+
 /// SQLite data layer for Kasir Saja (SPEC.md §3).
 ///
 /// Responsibilities:
@@ -1511,10 +1514,53 @@ class DatabaseHelper {
       cashOut: cash['paid'] as int,
       customerCount:
           await count('SELECT COUNT(*) AS n FROM customers WHERE mode = ?'),
-      lowStockCount: await count(
-          'SELECT COUNT(*) AS n FROM presets WHERE mode = ? AND is_active = 1 '
-          'AND track_stock = 1 AND stock_qty <= min_stock'),
+      lowStockCount: mode.supportsStock
+          ? await count(
+              'SELECT COUNT(*) AS n FROM presets WHERE mode = ? AND is_active = 1 '
+              'AND track_stock = 1 AND stock_qty <= min_stock')
+          : 0,
     );
+  }
+
+  /// Profit parts per day (per month beyond 31 days) for `from <= t < to`.
+  /// Uses the same rows as [getSummary].
+  Future<List<ProfitRow>> getProfit(
+      BusinessMode mode, DateTime from, DateTime to) async {
+    final db = await database;
+    final range = [mode.name, _formatDateTime(from), _formatDateTime(to)];
+    const where = 'mode = ? AND created_at >= ? AND created_at < ?';
+    final width = to.difference(from).inDays > 31 ? 7 : 10;
+    final sales = <String, int>{};
+    final cost = <String, double>{};
+    final expense = <String, int>{};
+    for (final row
+        in await db.query('transactions', where: where, whereArgs: range)) {
+      final t = Transaction.fromMap(row);
+      final sold = t.type == TransactionType.sale ||
+          t.type == TransactionType.credit ||
+          (t.type == TransactionType.containerIn && t.totalPrice > 0);
+      if (!sold) continue;
+      final key = t.createdAt.substring(0, width);
+      sales[key] = (sales[key] ?? 0) + t.totalPrice;
+      cost[key] = (cost[key] ?? 0) + (t.costPrice ?? 0) * t.quantity;
+    }
+    for (final row
+        in await db.query('cash_entries', where: where, whereArgs: range)) {
+      final amount = row['amount'] as int;
+      if (amount >= 0) continue;
+      final key = (row['created_at'] as String).substring(0, width);
+      expense[key] = (expense[key] ?? 0) - amount;
+    }
+    final keys = {...sales.keys, ...expense.keys}.toList()..sort();
+    return [
+      for (final k in keys)
+        (
+          label: k,
+          sales: sales[k] ?? 0,
+          cost: (cost[k] ?? 0).round(),
+          expense: expense[k] ?? 0,
+        ),
+    ];
   }
 
   /// Formats a [DateTime] into the storage format used by the SQLite

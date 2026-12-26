@@ -3,13 +3,11 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../db/database_helper.dart';
 import '../models/transaction.dart';
 import 'app_lang.dart';
 import 'currency_formatter.dart';
-import 'qris_helper.dart';
 import 'shop_profile.dart';
 
 /// A receipt drawn with the phone's fonts, so every language prints.
@@ -128,22 +126,6 @@ double _layout(Canvas? canvas, Receipt r, double width, ui.Image? logo) {
         '${ShopProfile.bankName} ${ShopProfile.accountNumber}\n'
         'a.n. ${ShopProfile.accountHolder}',
         size: base * 0.9);
-  }
-  if (r.paymentMethod == PaymentMethod.qris &&
-      ShopProfile.qris.isNotEmpty &&
-      r.total > 0) {
-    const side = 280.0;
-    y += 12;
-    if (canvas != null) {
-      canvas.save();
-      canvas.translate(((width - side) / 2).floorToDouble(), y);
-      QrPainter(
-        data: QrisHelper.withAmount(ShopProfile.qris, r.total),
-        version: QrVersions.auto,
-      ).paint(canvas, const Size(side, side));
-      canvas.restore();
-    }
-    y += side + 12;
   }
   rule();
   center(AppLang.t('Terima kasih!', 'Thank you!', zh: '谢谢惠顾!', nan: '多謝!'), bold: true);
