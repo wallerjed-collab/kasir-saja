@@ -12,6 +12,7 @@ import '../models/business_mode.dart';
 import '../models/customer.dart';
 import '../models/transaction.dart';
 import '../utils/app_lang.dart';
+import '../utils/responsive.dart';
 import '../utils/date_helper.dart';
 import '../utils/search_field.dart';
 import '../utils/wa_helper.dart';
@@ -163,8 +164,8 @@ class _DueListScreenState extends State<DueListScreen> {
     final controller = TextEditingController(text: '${customer.debt}');
     final result = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(AppLang.t('Bayar / Cicil Utang', 'Pay / Settle Debt', zh: '还款 / 分期', nan: '還數 / 分期')),
+      builder: (ctx) => FormDialog(
+ title: Text(AppLang.t('Bayar / Cicil Utang', 'Pay / Settle Debt', zh: '还款 / 分期', nan: '還數 / 分期')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -291,10 +292,10 @@ class _DueListScreenState extends State<DueListScreen> {
                     ),
                   ),
                 )
-              : Column(
-                  children: [
+              : SafeColumn(
+ children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
                       child: SearchField(initial: _search, onChanged: _onSearch),
                     ),
                     if (_visible.isEmpty)
@@ -305,8 +306,8 @@ class _DueListScreenState extends State<DueListScreen> {
                     Expanded(
                 child: RefreshIndicator(
                   onRefresh: _loadDueCustomers,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 88),
+                  child: PairedList(
+ padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
                     itemCount: _visible.length,
                     itemBuilder: (context, index) {
                       final c = _visible[index];

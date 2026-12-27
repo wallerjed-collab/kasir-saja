@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../db/database_helper.dart';
 import '../models/business_mode.dart';
 import '../utils/app_lang.dart';
+import '../utils/responsive.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/period.dart';
 import '../utils/report_pdf.dart';
@@ -52,7 +53,7 @@ class _ProfitScreenState extends State<ProfitScreen> {
           if (rows == null) {
             return const Center(child: CircularProgressIndicator());
           }
-          return _content(rows);
+          return SafeArea(top: false, child: _content(rows));
         },
       ),
     );
@@ -96,12 +97,14 @@ class _ProfitScreenState extends State<ProfitScreen> {
               ),
             ),
           ),
-          for (final r in rows)
-            ListTile(
-              dense: true,
+          CardGrid(children: [
+ for (final r in rows)
+ ListTile(
+ dense: true,
               title: Text(r.label),
               trailing: Text(formatRupiah(r.sales - r.cost - r.expense)),
-            ),
+ ),
+ ]),
         ],
         const SizedBox(height: 12),
         FilledButton.icon(

@@ -8,6 +8,7 @@ import '../models/business_mode.dart';
 import '../models/customer.dart';
 import '../models/transaction.dart';
 import '../utils/app_lang.dart';
+import '../utils/responsive.dart';
 import '../utils/billing.dart';
 import 'receipt_screen.dart';
 import '../utils/currency_formatter.dart';
@@ -536,9 +537,8 @@ Future<void> _showEditCustomerDialog(
 
   final saved = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(AppLang.t('Edit Pelanggan', 'Edit Customer', zh: '编辑顾客', nan: '改人客資料')),
-      scrollable: true,
+    builder: (ctx) => FormDialog(
+ title: Text(AppLang.t('Edit Pelanggan', 'Edit Customer', zh: '编辑顾客', nan: '改人客資料')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

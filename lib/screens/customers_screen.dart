@@ -6,6 +6,7 @@ import '../db/database_helper.dart';
 import '../models/business_mode.dart';
 import '../models/customer.dart';
 import '../utils/app_lang.dart';
+import '../utils/responsive.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/search_field.dart';
 import 'detail_sheets.dart';
@@ -47,9 +48,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
     return Scaffold(
       appBar: AppBar(
           title: Text(AppLang.t('Daftar Pelanggan', 'Customer List', zh: '顾客列表', nan: '人客清單'))),
-      body: Center(
+      body: SafeCenter(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
+          constraints: const BoxConstraints(maxWidth: 1100),
           child: Column(
             children: [
               Padding(
@@ -90,10 +91,11 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 : AppLang.t('Belum ada pelanggan untuk mode ini.', 'No customers for this mode yet.', zh: '此模式暂无顾客。', nan: '這个模式猶無人客。'),
           );
         }
-        return ListView.separated(
+        return PairedList(
+ divider: true,
           padding: const EdgeInsets.fromLTRB(0, 8, 0, 88),
           itemCount: customers.length,
-          separatorBuilder: (context, index) => const Divider(height: 1),
+          
           itemBuilder: (context, index) {
             final customer = customers[index];
             final subtitleParts = [

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../db/database_helper.dart';
 import '../models/business_mode.dart';
 import '../utils/app_lang.dart';
+import '../utils/responsive.dart';
 import '../utils/currency_formatter.dart';
 
 /// Manual petty cash: money in and out, separate from sales.
@@ -47,9 +48,8 @@ class _CashScreenState extends State<CashScreen> {
     var isStock = false;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        title: Text(isIn
+      builder: (ctx) => FormDialog(
+ title: Text(isIn
             ? AppLang.t('Kas Masuk', 'Cash In', zh: '收入现金', nan: '入錢')
             : AppLang.t('Kas Keluar', 'Cash Out', zh: '支出现金', nan: '出錢')),
         content: Column(
@@ -142,14 +142,15 @@ class _CashScreenState extends State<CashScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(AppLang.t('Kas Kecil', 'Petty Cash', zh: '小额现金', nan: '零星現金'))),
-      body: Center(
+      body: SafeCenter(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(
-                '${AppLang.t('Saldo', 'Balance', zh: '余额', nan: '餘額')}: ${formatRupiah(_balance)}',
+ ResponsiveHeader(children: [
+ Text(
+ '${AppLang.t('Saldo', 'Balance', zh: '余额', nan: '餘額')}: ${formatRupiah(_balance)}',
                 style:
                     const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
               ),
@@ -173,7 +174,8 @@ class _CashScreenState extends State<CashScreen> {
                   ),
                 ],
               ),
-              for (final r in _rows)
+              ]),
+ for (final r in _rows)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(r['is_stock'] == 1

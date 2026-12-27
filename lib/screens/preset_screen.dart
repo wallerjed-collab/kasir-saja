@@ -9,6 +9,7 @@ import '../db/database_helper.dart';
 import '../models/business_mode.dart';
 import '../models/preset.dart';
 import '../utils/app_lang.dart';
+import '../utils/responsive.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/preset_names.dart';
 import '../utils/local_image.dart';
@@ -55,8 +56,7 @@ class _PresetScreenState extends State<PresetScreen> {
     final result = await showDialog<Preset>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          scrollable: true,
+        builder: (ctx, setLocal) => FormDialog(
           title: Text(preset == null
               ? AppLang.t('Tambah Preset', 'Add Preset', zh: '添加预设', nan: '加預設')
               : AppLang.t('Edit Preset', 'Edit Preset', zh: '编辑预设', nan: '改預設')),
@@ -225,9 +225,8 @@ class _PresetScreenState extends State<PresetScreen> {
     final amount = TextEditingController();
     final added = await showDialog<double>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        scrollable: true,
-        title: Text('Restock • ${presetName(preset.itemName)}'),
+      builder: (ctx) => FormDialog(
+ title: Text('Restock • ${presetName(preset.itemName)}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
