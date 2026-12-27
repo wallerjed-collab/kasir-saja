@@ -283,6 +283,9 @@ class _SummaryTabState extends State<_SummaryTab>
     final period = _period.name;
     void detail(SummaryDetail kind) => _open(
         SummaryDetailScreen(mode: mode, kind: kind, period: _period));
+    // Service, rental and school modes show cash flow instead of profit.
+    final moneyIn =
+        summary.salesTotal - summary.debtAdded + summary.collected;
     final cards = <Widget>[
       _StatCard(
         icon: Icons.point_of_sale_outlined,
@@ -293,7 +296,16 @@ class _SummaryTabState extends State<_SummaryTab>
             '${summary.salesCount} transaction(s)', zh: '${summary.salesCount} 笔交易', nan: '${summary.salesCount} 筆交易'),
         color: theme.colorScheme.primary,
       ),
-      _StatCard(
+      if (!mode.supportsStock)
+        _StatCard(
+          icon: Icons.swap_vert,
+          label: AppLang.t('Uang Masuk − Kas Keluar', 'Money In − Cash Out', zh: '收款 − 现金支出', nan: '收的錢 − 現金支出'),
+          value: formatRupiah(moneyIn - summary.cashOut),
+          caption: AppLang.t('lunas + cicilan − kas keluar', 'paid + payments − cash out', zh: '已付 + 分期 − 支出', nan: '付清 + 分期 − 支出'),
+          color: Colors.teal,
+        )
+      else
+        _StatCard(
         icon: Icons.trending_up,
         label: AppLang.t('Estimasi Laba Bersih', 'Estimated Net Profit', zh: '预估净利润', nan: '估計淨利'),
         onTap: () => _open(ProfitScreen(mode: mode, period: _period)),
