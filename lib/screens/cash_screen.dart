@@ -44,6 +44,7 @@ class _CashScreenState extends State<CashScreen> {
   Future<void> _add(bool isIn) async {
     final amount = TextEditingController();
     final note = TextEditingController();
+    var isStock = false;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -68,6 +69,18 @@ class _CashScreenState extends State<CashScreen> {
               decoration: InputDecoration(
                   labelText: AppLang.t('Keterangan *', 'Description *', zh: '说明 *', nan: '說明 *')),
             ),
+            if (!isIn && widget.mode.supportsStock)
+              StatefulBuilder(
+                builder: (_, setLocal) => CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(AppLang.t('Belanja stok', 'Stock purchase', zh: '进货', nan: '補貨')),
+                  subtitle: Text(AppLang.t(
+                      'Tidak memotong laba. Isi Harga Modal barangnya.',
+                      'Not deducted from profit. Fill in the item cost price.', zh: '不从利润中扣除,请填写商品成本价。', nan: '袂扣利潤,請填貨的本錢價。')),
+                  value: isStock,
+                  onChanged: (v) => setLocal(() => isStock = v ?? false),
+                ),
+              ),
           ],
         ),
         actions: [
@@ -92,7 +105,8 @@ class _CashScreenState extends State<CashScreen> {
     if (ok != true) return;
     final value = int.parse(amount.text);
     final saved = await DatabaseHelper.instance
-        .addCash(widget.mode, isIn ? value : -value, note.text.trim());
+        .addCash(widget.mode, isIn ? value : -value, note.text.trim(),
+            isStock: isStock);
     if (!mounted) return;
     if (!saved) _say(_short);
     await _load();
@@ -162,7 +176,9 @@ class _CashScreenState extends State<CashScreen> {
               for (final r in _rows)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text('${r['note']}'),
+                  title: Text(r['is_stock'] == 1
+                      ? '${r['note']} • ${AppLang.t('Belanja stok', 'Stock purchase', zh: '进货', nan: '補貨')}'
+                      : '${r['note']}'),
                   subtitle: Text(
                       '${r['created_at']}\n${formatRupiah(r['amount'] as int)}'),
                   trailing: IconButton(

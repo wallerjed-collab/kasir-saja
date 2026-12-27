@@ -1,6 +1,10 @@
 import 'app_lang.dart';
 
 const _en = {
+  'Americano / Espresso': 'Americano / Espresso',
+  'Non-Coffee / Matcha / Coklat': 'Non-Coffee / Matcha / Chocolate',
+  'Gas LPG 3 kg': 'LPG Gas 3 kg',
+  'Gas LPG 12 kg': 'LPG Gas 12 kg',
   'Paket Nasi + Lauk': 'Rice Meal Set',
   'Nasi Box Acara': 'Event Lunch Box',
   'Paket Katering Mingguan': 'Weekly Catering',
@@ -53,6 +57,10 @@ const _en = {
 };
 
 const _zh = {
+  'Americano / Espresso': '美式 / 浓缩咖啡',
+  'Non-Coffee / Matcha / Coklat': '非咖啡 / 抹茶 / 巧克力',
+  'Gas LPG 3 kg': '液化气 3公斤',
+  'Gas LPG 12 kg': '液化气 12公斤',
   'Paket Nasi + Lauk': '套餐饭',
   'Nasi Box Acara': '活动盒饭',
   'Paket Katering Mingguan': '每周包伙',
@@ -105,6 +113,10 @@ const _zh = {
 };
 
 const _nan = {
+  'Americano / Espresso': '美式 / 濃縮咖啡',
+  'Non-Coffee / Matcha / Coklat': '非咖啡 / 抹茶 / 巧克力',
+  'Gas LPG 3 kg': '瓦斯 3公斤',
+  'Gas LPG 12 kg': '瓦斯 12公斤',
   'Paket Nasi + Lauk': '套餐飯',
   'Nasi Box Acara': '活動飯盒',
   'Paket Katering Mingguan': '每禮拜包飯',

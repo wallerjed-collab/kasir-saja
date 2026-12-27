@@ -164,7 +164,9 @@ Future<({List<_Line> lines, int total, int net, String range})> _journal(
     if (amount > 0) {
       post(date, '-', 'KK', note, 'Kas Kecil', 'Sumber Kas Kecil', amount);
     } else {
-      post(date, '-', 'KK', note, 'Beban Kas Kecil', 'Kas Kecil', -amount);
+      post(date, '-', 'KK', note,
+          c['is_stock'] == 1 ? 'Persediaan' : 'Beban Kas Kecil', 'Kas Kecil',
+          -amount);
     }
   }
   return (
@@ -195,6 +197,7 @@ String _account(String code) => switch (code) {
       'Pendapatan' => AppLang.t('Pendapatan', 'Revenue', zh: '营业收入', nan: '營業收入'),
       'Kas Kecil' => AppLang.t('Kas Kecil', 'Petty Cash', zh: '小额现金', nan: '零星現金'),
       'Sumber Kas Kecil' => AppLang.t('Sumber Kas Kecil', 'Petty Cash Source', zh: '小额现金来源', nan: '零星現金來源'),
+      'Persediaan' => AppLang.t('Persediaan', 'Inventory', zh: '库存商品', nan: '存貨'),
       'Beban Kas Kecil' =>
         AppLang.t('Beban Kas Kecil', 'Petty Cash Expense', zh: '小额现金费用', nan: '零星現金開銷'),
       _ => code,

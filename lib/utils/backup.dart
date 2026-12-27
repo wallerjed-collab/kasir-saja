@@ -17,7 +17,7 @@ const String _filePrefix = 'kasir-saja-cadangan-';
 const Set<String> _intColumns = {
   'id', 'customer_id', 'unit_price', 'total_price', 'cash_received', 'debt',
   'container_balance', 'gallon_balance', 'amount', 'seq', 'is_active',
-  'sort_order', 'cost_price', 'preset_id', 'track_stock',
+  'sort_order', 'cost_price', 'preset_id', 'track_stock', 'is_stock',
 };
 
 bool _isBackupKey(String key) =>

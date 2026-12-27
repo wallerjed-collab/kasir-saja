@@ -93,6 +93,7 @@ class PeriodSummary {
     this.uncostedCount = 0,
     this.cashNet = 0,
     this.cashOut = 0,
+    this.stockOut = 0,
     this.customerCount = 0,
     this.lowStockCount = 0,
   });
@@ -109,10 +110,13 @@ class PeriodSummary {
   /// Petty cash paid out in the period, as a positive number.
   final int cashOut;
 
+  /// Part of [cashOut] spent on stock; its cost is counted when sold.
+  final int stockOut;
+
   final int customerCount;
   final int lowStockCount;
 
-  int get netProfit => salesTotal - costTotal - cashOut;
+  int get netProfit => salesTotal - costTotal - (cashOut - stockOut);
 
   /// Number of sales rows today (penjualan + piutang).
   final int salesCount;
@@ -159,7 +163,7 @@ class DatabaseHelper {
 
   /// Bump this (and write an [DatabaseHelper._onUpgrade] branch) on every
   /// schema change (AGENTS.md §2.3).
-  static const int _databaseVersion = 12;
+  static const int _databaseVersion = 13;
 
   Database? _database;
 
@@ -323,6 +327,7 @@ class DatabaseHelper {
       mode       TEXT    NOT NULL,
       amount     INTEGER NOT NULL,
       note       TEXT    NOT NULL,
+      is_stock   INTEGER NOT NULL DEFAULT 0,
       created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
     )
   ''';
@@ -342,12 +347,17 @@ class DatabaseHelper {
   }
 
   /// Returns false when the entry would make the balance negative.
-  Future<bool> addCash(BusinessMode mode, int amount, String note) async {
+  Future<bool> addCash(BusinessMode mode, int amount, String note,
+      {bool isStock = false}) async {
     final db = await database;
     return db.transaction((txn) async {
       if (await _cashBalance(txn, mode) + amount < 0) return false;
-      await txn.insert(
-          'cash_entries', {'mode': mode.name, 'amount': amount, 'note': note});
+      await txn.insert('cash_entries', {
+        'mode': mode.name,
+        'amount': amount,
+        'note': note,
+        'is_stock': isStock ? 1 : 0,
+      });
       return true;
     });
   }
@@ -702,6 +712,11 @@ class DatabaseHelper {
       await db.execute(_customModeTable);
     }
     if (oldVersion < 12) await _cleanCostPrices(db);
+    // Before version 9 the table is created above with the column already.
+    if (oldVersion >= 9 && oldVersion < 13) {
+      await db.execute('ALTER TABLE cash_entries '
+          'ADD COLUMN is_stock INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   /// Repairs sales rows whose unit cost is implausible (over twice the selling
@@ -1515,7 +1530,10 @@ class DatabaseHelper {
     final cash = (await db.rawQuery(
             'SELECT COALESCE(SUM(amount), 0) AS net, '
             'COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END), 0) '
-            'AS paid FROM cash_entries WHERE $where',
+            'AS paid, '
+            'COALESCE(SUM(CASE WHEN amount < 0 AND is_stock = 1 '
+            'THEN -amount ELSE 0 END), 0) AS stock '
+            'FROM cash_entries WHERE $where',
             range))
         .first;
     Future<int> count(String sql) async =>
@@ -1533,6 +1551,7 @@ class DatabaseHelper {
       uncostedCount: uncosted,
       cashNet: cash['net'] as int,
       cashOut: cash['paid'] as int,
+      stockOut: cash['stock'] as int,
       customerCount:
           await count('SELECT COUNT(*) AS n FROM customers WHERE mode = ?'),
       lowStockCount: mode.supportsStock
@@ -1570,7 +1589,7 @@ class DatabaseHelper {
     for (final row
         in await db.query('cash_entries', where: where, whereArgs: range)) {
       final amount = row['amount'] as int;
-      if (amount >= 0) continue;
+      if (amount >= 0 || row['is_stock'] == 1) continue;
       final key = (row['created_at'] as String).substring(0, width);
       expense[key] = (expense[key] ?? 0) - amount;
     }

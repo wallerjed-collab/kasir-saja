@@ -609,6 +609,20 @@ Future<void> _confirmDeleteCustomer(
   required Customer customer,
   VoidCallback? onUpdated,
 }) async {
+  // Deleting would drop money or containers still owed from the books.
+  final current = await DatabaseHelper.instance.getCustomer(customer.id!);
+  if (current == null || !context.mounted) return;
+  if (current.debt > 0 || current.hasLentContainers) {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        content: Text(AppLang.t(
+            'Pelanggan ini belum bisa dihapus. Selesaikan dulu utang dan pinjamannya.',
+            'This customer cannot be deleted yet. Settle the debt and lent items first.', zh: '暂时无法删除此顾客,请先结清欠款和借用物品。', nan: '這个人客猶袂當刣掉,請先清欠數佮借的物件。')),
+      ),
+    );
+    return;
+  }
   final confirm = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -619,12 +633,6 @@ Future<void> _confirmDeleteCustomer(
             'Delete "${customer.name}"? Sales history is kept.',
             zh: '删除“${customer.name}”?销售记录保留。',
             nan: '欲刣掉「${customer.name}」?賣貨記錄猶原留咧。'),
-        if (customer.debt > 0 || customer.hasLentContainers)
-          AppLang.t(
-              'PERHATIAN: sisa utang ${formatRupiah(customer.debt)} dan ${customer.gallonBalance} galon dan ${customer.containerBalance} tabung dipinjam akan hilang dari daftar tagihan.',
-              'WARNING: unpaid ${formatRupiah(customer.debt)} and ${customer.gallonBalance} gallon(s) and ${customer.containerBalance} cylinder(s) will leave the collection list.',
-              zh: '注意:欠款 ${formatRupiah(customer.debt)}、借出的 ${customer.gallonBalance} 个水桶和 ${customer.containerBalance} 个煤气瓶将从账单列表中消失。',
-              nan: '注意:欠數 ${formatRupiah(customer.debt)}、借出的 ${customer.gallonBalance} 个水桶佮 ${customer.containerBalance} 矸瓦斯會對數單清單無去。'),
       ].join('\n\n')),
       actions: [
         TextButton(
