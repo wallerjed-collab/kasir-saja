@@ -26,6 +26,8 @@ import '../utils/date_helper.dart';
 import 'due_list_screen.dart';
 import 'summary_detail_screen.dart';
 
+const double _railWidth = 80;
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -74,85 +76,165 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    final tabs = <(IconData, String)>[
+      (
+        Icons.dashboard_outlined,
+        AppLang.t('Ringkasan', 'Summary', zh: '汇总', nan: '總覽')
+      ),
+      (
+        Icons.receipt_long_outlined,
+        AppLang.t('Riwayat', 'History', zh: '记录', nan: '記錄')
+      ),
+      (
+        Icons.info_outline,
+        AppLang.t('Info & Support', 'Info & Support',
+            zh: '信息与支持', nan: '資訊佮支援')
+      ),
+    ];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) confirmExit(context);
       },
       child: Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(ShopProfile.name, overflow: TextOverflow.ellipsis),
-            Text(widget.mode.label,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: AppLang.t('Pengaturan Toko', 'Shop Settings', zh: '店铺设置', nan: '店的設定'),
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute<void>(
-                  builder: (ctx) => BusinessProfileScreen(onDone: () => Navigator.pop(ctx)),
+        appBar: AppBar(
+          toolbarHeight: landscape ? 48 : null,
+          title: landscape
+              ? Row(
+                  children: [
+                    Flexible(
+                        child: Text(ShopProfile.name,
+                            overflow: TextOverflow.ellipsis)),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text('\u2022 ${widget.mode.label}',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w500)),
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(ShopProfile.name, overflow: TextOverflow.ellipsis),
+                    Text(widget.mode.label,
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w500)),
+                  ],
                 ),
-              );
-              if (mounted) setState(() {});
-            },
-          ),
-          IconButton(
-            onPressed: widget.onSwitchMode,
-            icon: const Icon(Icons.swap_horiz),
-            tooltip: AppLang.t('Ganti Mode', 'Switch Mode', zh: '切换模式', nan: '換模式'),
-          ),
-          LanguageButton(key: ValueKey(AppLang.current.value)),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: [
-            Tab(
-                icon: const Icon(Icons.dashboard_outlined),
-                child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(AppLang.t('Ringkasan', 'Summary', zh: '汇总', nan: '總覽')))),
-            Tab(
-                icon: const Icon(Icons.receipt_long_outlined),
-                child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(AppLang.t('Riwayat', 'History', zh: '记录', nan: '記錄')))),
-            Tab(
-                icon: const Icon(Icons.info_outline),
-                child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(AppLang.t('Info & Support', 'Info & Support', zh: '信息与支持', nan: '資訊佮支援')))),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.settings_outlined),
+              tooltip: AppLang.t('Pengaturan Toko', 'Shop Settings',
+                  zh: '店铺设置', nan: '店的設定'),
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (ctx) => BusinessProfileScreen(
+                        onDone: () => Navigator.pop(ctx)),
+                  ),
+                );
+                if (mounted) setState(() {});
+              },
+            ),
+            IconButton(
+              onPressed: widget.onSwitchMode,
+              icon: const Icon(Icons.swap_horiz),
+              tooltip: AppLang.t('Ganti Mode', 'Switch Mode',
+                  zh: '切换模式', nan: '換模式'),
+            ),
+            LanguageButton(key: ValueKey(AppLang.current.value)),
           ],
+          bottom: landscape
+              ? null
+              : TabBar(
+                  controller: _tabController,
+                  tabs: [
+                    for (final (icon, label) in tabs)
+                      Tab(
+                          icon: Icon(icon),
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown, child: Text(label))),
+                  ],
+                ),
+        ),
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: _openAddTransaction,
+          icon: const Icon(Icons.add),
+          label: Text(widget.mode.actionLabel),
+        ),
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (landscape) ...[
+                SizedBox(width: _railWidth, child: _rail(tabs)),
+                const VerticalDivider(width: 1),
+              ],
+              // Kunci menjaga isi tab saat layar diputar.
+              Expanded(
+                key: const ValueKey('tab-content'),
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _SummaryTab(
+                        mode: widget.mode,
+                        token: _reloadToken,
+                        onChanged: () => setState(() => _reloadToken += 1)),
+                    _HistoryTab(
+                        mode: widget.mode,
+                        token: _reloadToken,
+                        onChanged: () => setState(() => _reloadToken += 1)),
+                    // The key makes the texts follow a language change.
+                    InfoTab(key: ValueKey(AppLang.current.value)),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openAddTransaction,
-        icon: const Icon(Icons.add),
-        label: Text(widget.mode.actionLabel),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _SummaryTab(
-              mode: widget.mode,
-              token: _reloadToken,
-              onChanged: () => setState(() => _reloadToken += 1)),
-          _HistoryTab(mode: widget.mode, token: _reloadToken, onChanged: () => setState(() => _reloadToken += 1)),
-          // The key makes the texts follow a language change.
-          InfoTab(key: ValueKey(AppLang.current.value)),
-        ],
-      ),
-    ),
     );
   }
-}
 
+  /// Bisa digulir agar tidak overflow saat keyboard muncul.
+  Widget _rail(List<(IconData, String)> tabs) => LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: IntrinsicHeight(
+              child: AnimatedBuilder(
+                animation: _tabController,
+                builder: (context, _) => NavigationRail(
+                  minWidth: _railWidth,
+                  backgroundColor: Colors.white,
+                  labelType: NavigationRailLabelType.all,
+                  selectedIndex: _tabController.index,
+                  onDestinationSelected: _tabController.animateTo,
+                  destinations: [
+                    for (final (icon, label) in tabs)
+                      NavigationRailDestination(
+                        icon: Icon(icon),
+                        label: SizedBox(
+                          width: 72,
+                          child: Text(label,
+                              textAlign: TextAlign.center),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
 class _SummaryTab extends StatefulWidget {
   const _SummaryTab(
       {required this.mode, required this.token, required this.onChanged});
@@ -277,6 +359,35 @@ class _SummaryTabState extends State<_SummaryTab>
     );
   }
 
+  SliverGridDelegate _gridDelegate(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    if (MediaQuery.orientationOf(context) == Orientation.landscape) {
+      // Lebar kartu: layar - tepi aman - rail - padding - jarak antarkolom.
+      final card = (size.width -
+              MediaQuery.paddingOf(context).horizontal -
+              _railWidth -
+              1 -
+              32 -
+              24) /
+          3;
+      // 2.2 sesuai permintaan; diturunkan hanya bila isi kartu tidak muat.
+      final fit = card / scaler.scale(84);
+      return SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        childAspectRatio: fit < 2.2 ? fit : 2.2,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
+      );
+    }
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: size.width >= 600 ? 3 : 2,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+      mainAxisExtent: scaler.scale(132),
+    );
+  }
+
   Widget _content(BuildContext context, PeriodSummary summary) {
     final theme = Theme.of(context);
     final mode = widget.mode;
@@ -377,7 +488,9 @@ class _SummaryTabState extends State<_SummaryTab>
     ];
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+      padding: MediaQuery.orientationOf(context) == Orientation.landscape
+          ? const EdgeInsets.fromLTRB(16, 8, 16, 80)
+          : const EdgeInsets.fromLTRB(16, 16, 16, 88),
       children: [
         Align(
           alignment: Alignment.centerLeft,
@@ -393,16 +506,7 @@ class _SummaryTabState extends State<_SummaryTab>
         ),
         const SizedBox(height: 12),
         GridView(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: MediaQuery.sizeOf(context).width >= 900
-                ? 4
-                : MediaQuery.sizeOf(context).width >= 600
-                    ? 3
-                    : 2,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            mainAxisExtent: MediaQuery.textScalerOf(context).scale(132),
-          ),
+          gridDelegate: _gridDelegate(context),
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           children: cards,
@@ -440,13 +544,15 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final landscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: EdgeInsets.all(landscape ? 8 : 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -458,25 +564,27 @@ class _StatCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     label,
-                    maxLines: 2,
+                    maxLines: landscape ? 1 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
                   ),
                 ),
               ],
             ),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                value,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.bold,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
             Text(
               caption,
-              maxLines: 2,
+              maxLines: landscape ? 1 : 2,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -743,11 +851,12 @@ class _HistoryTabState extends State<_HistoryTab>
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) {
-              if (box.maxWidth < 840) return _list();
+              final wide = box.maxWidth >= 840;
+              if (!wide) return _list(false);
               final selected = _selected;
               return Row(
                 children: [
-                  SizedBox(width: 420, child: _list()),
+                  SizedBox(width: 420, child: _list(true)),
                   const VerticalDivider(width: 1),
                   Expanded(
                     child: selected == null
@@ -791,7 +900,7 @@ class _HistoryTabState extends State<_HistoryTab>
         tx: tx, customer: matched, onChanged: widget.onChanged);
   }
 
-  Widget _list() {
+  Widget _list(bool wide) {
     return FutureBuilder<_History>(
       future: _future,
       builder: (context, snapshot) {
@@ -846,7 +955,7 @@ class _HistoryTabState extends State<_HistoryTab>
             final datePart = date == null ? '' : ' • ${formatDateTime(date)}';
             return ListTile(
               onTap: () {
-                if (MediaQuery.sizeOf(context).width >= 840) {
+                if (wide) {
                   setState(() => _selected = tx);
                 } else {
                   _open(context, tx);
