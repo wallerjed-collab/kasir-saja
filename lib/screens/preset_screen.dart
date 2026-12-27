@@ -90,6 +90,9 @@ class _PresetScreenState extends State<PresetScreen> {
                 decoration: InputDecoration(
                     labelText: AppLang.t(
                         'Harga Modal (opsional)', 'Cost Price (optional)', zh: '成本价(可选)', nan: '本錢價(會使毋填)'),
+                    helperText: AppLang.t('Modal per 1 satuan, bukan total stok',
+                        'Cost of 1 unit, not the whole stock', zh: '单件成本,非库存总额', nan: '一个單位的本錢,毋是全部存貨'),
+                    helperMaxLines: 2,
                     prefixText: 'Rp '),
               ),
               if (track) ...[

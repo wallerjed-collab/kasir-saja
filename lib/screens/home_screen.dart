@@ -113,9 +113,21 @@ class _HomeScreenState extends State<HomeScreen>
         bottom: TabBar(
           controller: _tabController,
           tabs: [
-            Tab(icon: const Icon(Icons.dashboard_outlined), text: AppLang.t('Ringkasan', 'Summary', zh: '汇总', nan: '總覽')),
-            Tab(icon: const Icon(Icons.receipt_long_outlined), text: AppLang.t('Riwayat', 'History', zh: '记录', nan: '記錄')),
-            Tab(icon: const Icon(Icons.info_outline), text: AppLang.t('Info & Support', 'Info & Support', zh: '信息与支持', nan: '資訊佮支援')),
+            Tab(
+                icon: const Icon(Icons.dashboard_outlined),
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(AppLang.t('Ringkasan', 'Summary', zh: '汇总', nan: '總覽')))),
+            Tab(
+                icon: const Icon(Icons.receipt_long_outlined),
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(AppLang.t('Riwayat', 'History', zh: '记录', nan: '記錄')))),
+            Tab(
+                icon: const Icon(Icons.info_outline),
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(AppLang.t('Info & Support', 'Info & Support', zh: '信息与支持', nan: '資訊佮支援')))),
           ],
         ),
       ),
@@ -377,7 +389,7 @@ class _SummaryTabState extends State<_SummaryTab>
                     : 2,
             crossAxisSpacing: 12,
             mainAxisSpacing: 12,
-            mainAxisExtent: MediaQuery.textScalerOf(context).scale(108),
+            mainAxisExtent: MediaQuery.textScalerOf(context).scale(132),
           ),
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -434,9 +446,9 @@ class _StatCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     label,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
+                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
                   ),
                 ),
               ],
@@ -452,7 +464,7 @@ class _StatCard extends StatelessWidget {
             ),
             Text(
               caption,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,

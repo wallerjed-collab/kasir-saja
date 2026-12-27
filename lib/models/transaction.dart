@@ -102,7 +102,8 @@ class Transaction {
   /// [statusInProgress], [statusDone], or `null` when the order is not tracked.
   final String? workStatus;
 
-  /// Cost per unit at the time of sale; `null` when not filled in.
+  /// Cost per ONE unit at the time of sale (never a line total); stored as 0
+  /// when not filled in.
   final int? costPrice;
 
   /// Set only when the sale reduced the stock of this preset.
@@ -171,7 +172,7 @@ class Transaction {
       'note': note,
       'due_at': dueAt,
       'invoice_no': invoiceNo,
-      'cost_price': costPrice,
+      'cost_price': costPrice ?? 0,
       'preset_id': presetId,
     };
     // Omitted while empty so editing a row never wipes what is stored.

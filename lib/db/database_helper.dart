@@ -159,7 +159,7 @@ class DatabaseHelper {
 
   /// Bump this (and write an [DatabaseHelper._onUpgrade] branch) on every
   /// schema change (AGENTS.md §2.3).
-  static const int _databaseVersion = 11;
+  static const int _databaseVersion = 12;
 
   Database? _database;
 
@@ -701,6 +701,20 @@ class DatabaseHelper {
       }
       await db.execute(_customModeTable);
     }
+    if (oldVersion < 12) await _cleanCostPrices(db);
+  }
+
+  /// Repairs sales rows whose unit cost is implausible (over twice the selling
+  /// price): a line total is divided back by the quantity, anything else
+  /// becomes 0. Also run after a restore, as old backups skip the migration.
+  Future<void> _cleanCostPrices(DatabaseExecutor db) async {
+    await db.execute('UPDATE transactions SET cost_price = 0 '
+        'WHERE cost_price IS NULL OR cost_price < 0');
+    await db.execute('UPDATE transactions SET cost_price = CASE '
+        'WHEN quantity > 1 AND cost_price / quantity <= unit_price * 2 '
+        'THEN CAST(ROUND(cost_price / quantity) AS INTEGER) ELSE 0 END '
+        "WHERE type IN ('penjualan', 'piutang') "
+        'AND cost_price > unit_price * 2');
   }
 
   /// Closes the handle (mainly for tests).
@@ -1279,6 +1293,7 @@ class DatabaseHelper {
             'UPDATE invoice_seq SET seq = MAX(seq, ?) WHERE day = ?',
             [row['seq'], row['day']]);
       }
+      await _cleanCostPrices(txn);
     });
   }
 
@@ -1463,8 +1478,10 @@ class DatabaseHelper {
     void sold(Transaction t) {
       salesCount += 1;
       salesTotal += t.totalPrice;
-      final unitCost = t.costPrice;
-      if (unitCost == null) {
+      // Only goods sales carry a cost; rental fees do not.
+      if (t.type == TransactionType.containerIn) return;
+      final unitCost = t.costPrice ?? 0;
+      if (unitCost == 0) {
         uncosted += 1;
       } else {
         cost += unitCost * t.quantity;
@@ -1542,7 +1559,9 @@ class DatabaseHelper {
       if (!sold) continue;
       final key = t.createdAt.substring(0, width);
       sales[key] = (sales[key] ?? 0) + t.totalPrice;
-      cost[key] = (cost[key] ?? 0) + (t.costPrice ?? 0) * t.quantity;
+      if (t.type != TransactionType.containerIn) {
+        cost[key] = (cost[key] ?? 0) + (t.costPrice ?? 0) * t.quantity;
+      }
     }
     for (final row
         in await db.query('cash_entries', where: where, whereArgs: range)) {

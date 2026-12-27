@@ -425,7 +425,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           unitPrice: amount,
           note: null,
           imagePath: _imageFor(item),
-          costPrice: null,
+          costPrice: 0,
           presetId: null,
         );
     final part = _partNameController.text.trim();
@@ -437,7 +437,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         unitPrice: _unitPrice,
         note: note.isEmpty ? null : note,
         imagePath: _imageFor(name),
-        costPrice: _presetFor(name, _unit)?.costPrice,
+        costPrice: _presetFor(name, _unit)?.costPrice ?? 0,
         presetId: (_presetFor(name, _unit)?.trackStock ?? false)
             ? _presetFor(name, _unit)!.id
             : null,
@@ -450,7 +450,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           unitPrice: p.unitPrice,
           note: null,
           imagePath: p.imagePath,
-          costPrice: p.costPrice,
+          costPrice: p.costPrice ?? 0,
           presetId: p.trackStock ? p.id : null,
         ),
       if (_partPrice > 0)
