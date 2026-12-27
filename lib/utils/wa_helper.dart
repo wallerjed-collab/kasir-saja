@@ -35,7 +35,9 @@ class WaHelper {
       buffer.writeln('*${ShopProfile.name}*\n');
     }
     final school = serviceType == 'sekolah';
-    if (school) {
+    if (ShopProfile.waOpen.isNotEmpty) {
+      buffer.writeln(ShopProfile.waOpen.replaceAll('{nama}', customerName));
+    } else if (school) {
       final grade = address.isEmpty ? '' : ' ($address)';
       buffer.writeln(AppLang.t('Yth. Bapak/Ibu Wali dari *$customerName*$grade,',
           'Dear Parent/Guardian of *$customerName*$grade,',
@@ -100,7 +102,7 @@ class WaHelper {
           zh: '付款状态:*已付清*。', nan: '付款情形:*付清矣*。'));
     }
 
-    buffer.write('\n${AppLang.t('Terima kasih banyak!', 'Thank you!', zh: '非常感谢!', nan: '真多謝!')}');
+    buffer.write('\n${ShopProfile.waClose.isNotEmpty ? ShopProfile.waClose.replaceAll('{nama}', customerName) : AppLang.t('Terima kasih banyak!', 'Thank you!', zh: '非常感谢!', nan: '真多謝!')}');
     final online = serviceType == 'online_shop';
     if (online && address.isNotEmpty) {
       buffer.write('\n\n${AppLang.t('Alamat kirim', 'Ship to', zh: '收货地址', nan: '寄貨地址')}: $address');

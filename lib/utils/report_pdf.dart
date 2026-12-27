@@ -147,9 +147,10 @@ Future<({List<_Line> lines, int total, int net, String range})> _journal(
         : 'Kas';
     final date = '${t.createdAt}\n${t.invoiceNo ?? '-'}';
     final who = names[t.customerId] ?? _walkIn;
-    if (t.type == TransactionType.sale) {
+    final rentFee = t.type == TransactionType.containerIn;
+    if (t.type == TransactionType.sale || (rentFee && t.unpaidAmount == 0)) {
       post(date, who, 'PJ', t.itemName, money, 'Pendapatan', t.totalPrice);
-    } else if (t.type == TransactionType.credit) {
+    } else if (t.type == TransactionType.credit || rentFee) {
       post(date, who, 'PT', t.itemName, 'Piutang', 'Pendapatan', t.totalPrice);
     } else if (t.type == TransactionType.repayment) {
       post(date, who, 'PL', t.itemName, money, 'Piutang', t.totalPrice);

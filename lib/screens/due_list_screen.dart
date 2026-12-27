@@ -84,7 +84,7 @@ class _DueListScreenState extends State<DueListScreen> {
       final Map<int, List<Transaction>> historyMap = {};
       for (final tx in allTx) {
         if (tx.customerId != null &&
-            (tx.type == TransactionType.credit ||
+            (tx.unpaidAmount > 0 ||
                 tx.type == TransactionType.repayment)) {
           historyMap.putIfAbsent(tx.customerId!, () => []).add(tx);
         }
@@ -313,7 +313,7 @@ class _DueListScreenState extends State<DueListScreen> {
                       final lots = _lots[c.id] ?? const <RentalLot>[];
                       final txHistory = _creditHistoryByCustomer[c.id] ?? const [];
                       final latestItems = txHistory
-                          .where((t) => t.type == TransactionType.credit)
+                          .where((t) => t.unpaidAmount > 0)
                           .take(3)
                           .map((t) {
                             final d = parseStoredDateTime(t.createdAt);

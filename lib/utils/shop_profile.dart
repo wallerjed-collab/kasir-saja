@@ -2,7 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// One business profile per mode. The static fields hold the loaded mode.
 class ShopProfile {
-  static const _keys = ['name', 'contact', 'bank', 'account', 'holder', 'qris', 'logo'];
+  static const _keys = ['name', 'contact', 'bank', 'account', 'holder', 'qris', 'logo', 'wa_open', 'wa_close'];
 
   static String mode = '';
   static String name = '';
@@ -12,6 +12,10 @@ class ShopProfile {
   static String accountHolder = '';
   static String qris = '';
   static String logo = '';
+
+  /// Optional WhatsApp opening and closing; empty uses the built-in text.
+  static String waOpen = '';
+  static String waClose = '';
 
   static bool exists = false;
 
@@ -49,11 +53,13 @@ class ShopProfile {
     accountHolder = values[4];
     qris = values[5];
     logo = values[6];
+    waOpen = values[7];
+    waClose = values[8];
   }
 
   static Future<void> save() async {
     final p = await SharedPreferences.getInstance();
-    final values = [name, contact, bankName, accountNumber, accountHolder, qris, logo];
+    final values = [name, contact, bankName, accountNumber, accountHolder, qris, logo, waOpen, waClose];
     for (var i = 0; i < _keys.length; i++) {
       await p.setString('shop_${mode}_${_keys[i]}', values[i]);
     }

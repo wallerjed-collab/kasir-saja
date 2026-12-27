@@ -57,7 +57,11 @@ class _ReceiptViewState extends State<ReceiptView> {
     _future = DatabaseHelper.instance.getReceipt(widget.txId);
   }
 
+  String _fill(String template, Receipt r) =>
+      template.replaceAll('{nama}', r.customer?.name ?? '');
+
   String _text(Receipt r) => [
+        if (ShopProfile.waOpen.isNotEmpty) _fill(ShopProfile.waOpen, r),
         '*${ShopProfile.name}*',
         if (ShopProfile.contact.isNotEmpty) ShopProfile.contact,
         '${r.number} | ${r.date}',
@@ -78,6 +82,7 @@ class _ReceiptViewState extends State<ReceiptView> {
         if ((r.isCredit || r.paymentMethod == PaymentMethod.transfer) &&
             ShopProfile.accountNumber.isNotEmpty)
           '${ShopProfile.bankName} ${ShopProfile.accountNumber} a.n. ${ShopProfile.accountHolder}',
+        if (ShopProfile.waClose.isNotEmpty) _fill(ShopProfile.waClose, r),
       ].join('\n');
 
   Future<void> _send(Receipt r) async {

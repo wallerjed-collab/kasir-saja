@@ -33,6 +33,8 @@ class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
   final _account = TextEditingController(text: ShopProfile.accountNumber);
   final _holder = TextEditingController(text: ShopProfile.accountHolder);
   final _qris = TextEditingController(text: ShopProfile.qris);
+  final _waOpen = TextEditingController(text: ShopProfile.waOpen);
+  final _waClose = TextEditingController(text: ShopProfile.waClose);
   String _error = '';
   String _logo = ShopProfile.logo;
   bool _working = false;
@@ -148,6 +150,8 @@ class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
     ShopProfile.accountHolder = _holder.text.trim();
     ShopProfile.qris = qris;
     ShopProfile.logo = _logo;
+    ShopProfile.waOpen = _waOpen.text.trim();
+    ShopProfile.waClose = _waClose.text.trim();
     await ShopProfile.save();
     if (mounted) widget.onDone();
   }
@@ -192,6 +196,8 @@ class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
           const SizedBox(height: 12),
           _field(_qris,
               AppLang.t('Teks QRIS (terisi otomatis)', 'QRIS text (auto)', zh: 'QRIS 文本(自动填写)', nan: 'QRIS 文字(自動填)')),
+          _field(_waOpen, AppLang.t('Sapaan WA ({nama} = pelanggan)', 'WA greeting ({nama} = customer)', zh: 'WA 开头语({nama} = 顾客)', nan: 'WA 開頭話({nama} = 人客)')),
+          _field(_waClose, AppLang.t('Penutup WA', 'WA closing', zh: 'WA 结束语', nan: 'WA 結尾話')),
           if (_error.isNotEmpty)
             Text(_error, style: const TextStyle(color: Colors.red)),
           const SizedBox(height: 12),

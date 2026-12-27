@@ -789,7 +789,7 @@ class DatabaseHelper {
       '''
       UPDATE customers SET
         name = ?, phone = ?, address = ?, mode = ?,
-        container_balance = ?, debt = ?, note = ?,
+        container_balance = ?, gallon_balance = ?, debt = ?, note = ?,
         updated_at = datetime('now', 'localtime')
       WHERE id = ?
       ''',
@@ -799,6 +799,7 @@ class DatabaseHelper {
         customer.address,
         customer.mode.name,
         customer.containerBalance,
+        customer.gallonBalance,
         customer.debt,
         customer.note,
         id,
@@ -1123,10 +1124,13 @@ class DatabaseHelper {
 
     final db = await database;
     await db.transaction((txn) async {
-      final rows = await txn.query('customers',
-          columns: ['debt', old.balanceColumn],
-          where: 'id = ?',
-          whereArgs: [old.customerId]);
+      // Walk-in rows have no balance, and null is not a valid argument.
+      final rows = old.customerId == null
+          ? const <Map<String, Object?>>[]
+          : await txn.query('customers',
+              columns: ['debt', old.balanceColumn],
+              where: 'id = ?',
+              whereArgs: [old.customerId]);
       if (rows.isNotEmpty) {
         var newDebt = (rows.first['debt'] as int) - debt(old) + debt(updated);
         var newTubes = (rows.first[old.balanceColumn] as int) -

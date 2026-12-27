@@ -1,6 +1,7 @@
 // The Material deprecation notices from newer Flutter are not actionable yet.
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../db/database_helper.dart';
 import '../models/business_mode.dart';
@@ -405,6 +406,7 @@ Future<void> _editTransaction(
             TextField(
               controller: price,
               keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
                   helperText: isSale ? 'Min. Rp 1.000,00' : null,
                   labelText: isPayment
@@ -418,6 +420,7 @@ Future<void> _editTransaction(
               TextField(
                 controller: cost,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
                     labelText: AppLang.t(
                         'Harga Modal (opsional)', 'Cost Price (optional)', zh: '成本价(可选)', nan: '本錢價(會使毋填)')),

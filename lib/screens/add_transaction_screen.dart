@@ -351,7 +351,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     }
     final short = [
       for (final p in _presets)
-        if ((needed[p.id] ?? 0) > p.stockQty)
+        if (needed.containsKey(p.id) && needed[p.id]! > p.stockQty)
           '${presetName(p.itemName)}: ${formatQuantity(p.stockQty)}',
     ];
     if (short.isEmpty) return true;
