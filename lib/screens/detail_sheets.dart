@@ -629,10 +629,10 @@ Future<void> _confirmDeleteCustomer(
       title: Text(AppLang.t('Hapus Pelanggan?', 'Delete Customer?', zh: '删除顾客?', nan: '欲刣掉人客?')),
       content: Text([
         AppLang.t(
-            'Hapus "${customer.name}"? Riwayat penjualan tetap tersimpan.',
-            'Delete "${customer.name}"? Sales history is kept.',
-            zh: '删除“${customer.name}”?销售记录保留。',
-            nan: '欲刣掉「${customer.name}」?賣貨記錄猶原留咧。'),
+            'Hapus "${customer.name}"? Angka penjualan tetap tersimpan; namanya dilepas dari riwayat.',
+            'Delete "${customer.name}"? Sales figures are kept; the name is removed from history.',
+            zh: '删除“${customer.name}”?销售数据保留,姓名将从记录中移除。',
+            nan: '欲刣掉「${customer.name}」?賣貨數字留咧,名會對記錄提掉。'),
       ].join('\n\n')),
       actions: [
         TextButton(
@@ -802,7 +802,7 @@ Future<void> showCustomerDetailSheet(
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Text(
                 AppLang.t('Belum ada riwayat transaksi.', 'No transactions yet.', zh: '暂无交易。', nan: '猶無交易。'),
-                style: const TextStyle(color: Colors.grey),
+                style: TextStyle(color: Colors.grey.shade700),
               ),
             )
           else

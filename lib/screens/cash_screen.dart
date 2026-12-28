@@ -185,6 +185,7 @@ class _CashScreenState extends State<CashScreen> {
                       '${r['created_at']}\n${formatRupiah(r['amount'] as int)}'),
                   trailing: IconButton(
                     icon: const Icon(Icons.delete_outline),
+                    tooltip: AppLang.t('Hapus', 'Delete', zh: '删除', nan: '刣掉'),
                     onPressed: () => _delete(r),
                   ),
                 ),

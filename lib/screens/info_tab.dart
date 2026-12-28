@@ -38,10 +38,10 @@ class InfoTab extends StatelessWidget {
             _card(AppLang.t('Tentang Aplikasi', 'About', zh: '关于应用', nan: '關於'), [
               const Text('Kasir Saja v1.0.0'),
               Text(AppLang.t(
-                '• 100% offline & privat\n• 11 mode usaha + mode kustom\n• Ringkasan per periode & estimasi laba bersih\n• Harga modal & manajemen stok\n• Cetak Bluetooth 58/80 mm\n• QRIS dinamis & transfer\n• Nota grayscale siap cetak\n• Jurnal umum PDF & Excel\n• 4 bahasa: Indonesia, Inggris, Mandarin, Hokkien',
-                '• 100% offline & private\n• 11 business modes + custom modes\n• Period summaries & estimated net profit\n• Cost price & stock management\n• 58/80 mm Bluetooth printing\n• Dynamic QRIS & transfer\n• Grayscale receipts\n• General journal in PDF & Excel\n• 4 languages: Indonesian, English, Mandarin, Hokkien',
-                zh: '• 100% 离线、保护隐私\n• 11 种内置营业模式 + 自定义模式\n• 按期间汇总与预估净利润\n• 成本价与库存管理\n• 58/80 毫米蓝牙打印\n• 动态 QRIS 与转账\n• 灰度小票\n• 普通日记账 PDF 与 Excel\n• 4 种语言:印尼语、英语、普通话、福建话',
-                nan: '• 100% 免網路、顧隱私\n• 11 種生理模式 + 家己設的模式\n• 照期間看總數佮估計淨利\n• 本錢價佮存貨管理\n• 58/80 mm 藍牙印單\n• 動態 QRIS 佮轉數\n• 烏白單據\n• 日記帳 PDF 佮 Excel\n• 4 種話:印尼話、英語、華語、福建話',
+                '• Bekerja tanpa internet; data disimpan di HP\n• 11 mode usaha + mode kustom\n• Ringkasan per periode & estimasi laba bersih\n• Harga modal & manajemen stok\n• Cetak Bluetooth 58/80 mm\n• QRIS dinamis & transfer\n• Nota grayscale siap cetak\n• Jurnal umum PDF & Excel\n• 4 bahasa: Indonesia, Inggris, Mandarin, Hokkien',
+                '• Works without internet; data stays on the phone\n• 11 business modes + custom modes\n• Period summaries & estimated net profit\n• Cost price & stock management\n• 58/80 mm Bluetooth printing\n• Dynamic QRIS & transfer\n• Grayscale receipts\n• General journal in PDF & Excel\n• 4 languages: Indonesian, English, Mandarin, Hokkien',
+                zh: '• 无需联网,数据保存在本机\n• 11 种内置营业模式 + 自定义模式\n• 按期间汇总与预估净利润\n• 成本价与库存管理\n• 58/80 毫米蓝牙打印\n• 动态 QRIS 与转账\n• 灰度小票\n• 普通日记账 PDF 与 Excel\n• 4 种语言:印尼语、英语、普通话、福建话',
+                nan: '• 免網路,資料囥佇手機\n• 11 種生理模式 + 家己設的模式\n• 照期間看總數佮估計淨利\n• 本錢價佮存貨管理\n• 58/80 mm 藍牙印單\n• 動態 QRIS 佮轉數\n• 烏白單據\n• 日記帳 PDF 佮 Excel\n• 4 種話:印尼話、英語、華語、福建話',
               )),
             ]),
             _card(AppLang.t('Panduan Lengkap', 'Full Guide', zh: '完整指南', nan: '完整說明'), [
@@ -62,6 +62,13 @@ class InfoTab extends StatelessWidget {
                   ),
                 ),
               ),
+            ]),
+            _card(AppLang.t('Syarat Layanan', 'Terms of Service', zh: '服务条款', nan: '服務條款'), [
+              Text(AppLang.t(
+                  '1. Aplikasi gratis, tanpa langganan atau biaya tersembunyi. Donasi bersifat sukarela dan tidak membuka fitur apa pun.\n2. Data disimpan di HP Anda. Anda bertanggung jawab atas cadangan dan data pelanggan yang Anda masukkan.\n3. Aplikasi tidak memverifikasi pembayaran. Periksa dana masuk di aplikasi bank atau merchant.\n4. Laba dan laporan adalah perhitungan dari data yang Anda masukkan, bukan nasihat akuntansi atau pajak.\n5. Aplikasi disediakan apa adanya; hak Anda menurut hukum yang berlaku tetap dilindungi.',
+                  '1. Free, with no subscription or hidden fees. Donations are voluntary and unlock nothing.\n2. Data stays on your phone. You are responsible for backups and the customer data you enter.\n3. The app does not verify payments. Check your bank or merchant app.\n4. Profit and reports are calculated from your entries; they are not accounting or tax advice.\n5. Provided as is; your statutory rights are unaffected.',
+                  zh: '1. Aplikasi gratis, tanpa langganan atau biaya tersembunyi. Donasi bersifat sukarela dan tidak membuka fitur apa pun.\n2. Data disimpan di HP Anda. Anda bertanggung jawab atas cadangan dan data pelanggan yang Anda masukkan.\n3. Aplikasi tidak memverifikasi pembayaran. Periksa dana masuk di aplikasi bank atau merchant.\n4. Laba dan laporan adalah perhitungan dari data yang Anda masukkan, bukan nasihat akuntansi atau pajak.\n5. Aplikasi disediakan apa adanya; hak Anda menurut hukum yang berlaku tetap dilindungi.',
+                  nan: '1. Aplikasi gratis, tanpa langganan atau biaya tersembunyi. Donasi bersifat sukarela dan tidak membuka fitur apa pun.\n2. Data disimpan di HP Anda. Anda bertanggung jawab atas cadangan dan data pelanggan yang Anda masukkan.\n3. Aplikasi tidak memverifikasi pembayaran. Periksa dana masuk di aplikasi bank atau merchant.\n4. Laba dan laporan adalah perhitungan dari data yang Anda masukkan, bukan nasihat akuntansi atau pajak.\n5. Aplikasi disediakan apa adanya; hak Anda menurut hukum yang berlaku tetap dilindungi.')),
             ]),
             _card(AppLang.t('Bantuan & Dukungan', 'Support', zh: '帮助与支持', nan: '幫贊佮支援'), [
               FilledButton.icon(

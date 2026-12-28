@@ -965,6 +965,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               children: [
                 IconButton.outlined(
                   onPressed: () => _bumpQuantity(-_quantityStep),
+                  tooltip: AppLang.t('Kurangi jumlah', 'Decrease quantity', zh: '减少数量', nan: '減數量'),
                   icon: const Icon(Icons.remove),
                 ),
                 const SizedBox(width: 8),
@@ -983,6 +984,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 const SizedBox(width: 8),
                 IconButton.outlined(
                   onPressed: () => _bumpQuantity(_quantityStep),
+                  tooltip: AppLang.t('Tambah jumlah', 'Increase quantity', zh: '增加数量', nan: '加數量'),
                   icon: const Icon(Icons.add),
                 ),
                 if (isLineItem) ...[

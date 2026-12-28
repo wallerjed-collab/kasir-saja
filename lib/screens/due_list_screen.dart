@@ -288,7 +288,7 @@ class _DueListScreenState extends State<DueListScreen> {
                         'All clear!\nNo unpaid debts or lent containers right now.', zh: '一切结清!\n目前没有欠款或借出的桶/瓶。', nan: '攏清矣!\n這馬無欠數,嘛無借出的桶矸。',
                       ),
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 16, color: Colors.grey),
+                      style: TextStyle(fontSize: 16, color: Colors.grey.shade700),
                     ),
                   ),
                 )

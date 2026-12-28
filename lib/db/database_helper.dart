@@ -838,17 +838,23 @@ class DatabaseHelper {
     );
   }
 
-  /// Deletes a customer. Past transactions survive (`ON DELETE SET NULL`) so
-  /// sales totals stay correct; the customer name is kept in the note.
+  /// Deletes a customer. Transactions survive (`ON DELETE SET NULL`) so sales
+  /// totals stay correct, but the "(name)" labels are anonymised.
   Future<void> deleteCustomer(int id) async {
     final db = await database;
     await db.transaction((txn) async {
+      final rows =
+          await txn.query('customers', where: 'id = ?', whereArgs: [id]);
+      if (rows.isEmpty) return;
+      final label = '(${rows.first['name']})';
+      const anon = '(Pelanggan dihapus)';
       await txn.rawUpdate(
-        "UPDATE transactions SET note = "
-        "CASE WHEN note IS NULL OR note = '' THEN '' ELSE note || ' | ' END "
-        "|| (SELECT name FROM customers WHERE id = ?) WHERE customer_id = ?",
-        [id, id],
-      );
+          'UPDATE transactions SET item_name = REPLACE(item_name, ?, ?), '
+          'note = REPLACE(note, ?, ?) WHERE customer_id = ?',
+          [label, anon, label, anon, id]);
+      await txn.rawUpdate(
+          'UPDATE change_log SET detail = REPLACE(detail, ?, ?) WHERE mode = ?',
+          [label, anon, rows.first['mode']]);
       await txn.delete('customers', where: 'id = ?', whereArgs: [id]);
     });
   }
