@@ -149,24 +149,24 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             LanguageButton(key: ValueKey(AppLang.current.value)),
           ],
-          bottom: landscape
-              ? null
-              : TabBar(
-                  controller: _tabController,
-                  tabs: [
-                    for (final (icon, label) in tabs)
-                      Tab(
-                          icon: Icon(icon),
-                          child: FittedBox(
-                              fit: BoxFit.scaleDown, child: Text(label))),
-                  ],
-                ),
         ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: _openAddTransaction,
-          icon: const Icon(Icons.add),
-          label: Text(widget.mode.actionLabel),
-        ),
+        floatingActionButton: landscape
+            ? FloatingActionButton.extended(
+                onPressed: _openAddTransaction,
+                icon: const Icon(Icons.add),
+                label: Text(widget.mode.actionLabel),
+              )
+            // Hidden while typing so it does not ride above the keyboard.
+            : MediaQuery.viewInsetsOf(context).bottom > 0
+                ? null
+                : FloatingActionButton(
+                    onPressed: _openAddTransaction,
+                    tooltip: widget.mode.actionLabel,
+                    child: const Icon(Icons.shopping_basket_outlined, size: 28),
+                  ),
+        floatingActionButtonLocation:
+            landscape ? null : FloatingActionButtonLocation.centerDocked,
+        bottomNavigationBar: landscape ? null : _bottomBar(tabs),
         body: SafeArea(
           top: false,
           bottom: false,
@@ -201,6 +201,77 @@ class _HomeScreenState extends State<HomeScreen>
         ),
       ),
     );
+  }
+
+  /// Portrait navigation: two items on each side of the sale button.
+  Widget _bottomBar(List<(IconData, String)> tabs) => BottomAppBar(
+        color: Colors.white,
+        height: 68,
+        padding: EdgeInsets.zero,
+        child: AnimatedBuilder(
+          animation: _tabController,
+          builder: (context, _) {
+            Widget tab(int i) => _navItem(tabs[i].$1, tabs[i].$2,
+                _tabController.index == i, () => _tabController.animateTo(i));
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                tab(0),
+                tab(1),
+                const SizedBox(width: 72),
+                _navItem(
+                    Icons.account_balance_wallet_outlined,
+                    AppLang.t('Tagihan', 'Bills', zh: '账单', nan: '數單'),
+                    false,
+                    _openDueList),
+                tab(2),
+              ],
+            );
+          },
+        ),
+      );
+
+  Widget _navItem(
+      IconData icon, String label, bool selected, VoidCallback onTap) {
+    final color = selected
+        ? Theme.of(context).colorScheme.primary
+        : Colors.grey.shade700;
+    return Expanded(
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: color),
+                  const SizedBox(height: 2),
+                  Text(label,
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: color,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openDueList() async {
+    await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => DueListScreen(mode: widget.mode)));
+    if (mounted) setState(() => _reloadToken += 1);
   }
 
   /// Bisa digulir agar tidak overflow saat keyboard muncul.
@@ -559,8 +630,15 @@ class _StatCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icon, size: 18, color: color),
-                const SizedBox(width: 6),
+                Container(
+                  padding: EdgeInsets.all(landscape ? 3 : 8),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, size: 20, color: color),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     label,
