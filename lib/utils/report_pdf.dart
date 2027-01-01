@@ -131,6 +131,10 @@ Future<({List<_Line> lines, int total, int net, String range})> _journal(
   };
   void post(String date, String who, String ref, String note, String debit,
       String credit, int amount) {
+    // A refund is posted the other way round instead of as a negative.
+    if (amount < 0) {
+      (debit, credit, amount) = (credit, debit, -amount);
+    }
     lines.add((date: date, who: who, account: debit, note: note, ref: ref, debit: amount, credit: 0));
     lines.add((date: '', who: '', account: credit, note: '', ref: '', debit: 0, credit: amount));
     total += amount;

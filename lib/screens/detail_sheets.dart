@@ -269,7 +269,7 @@ Future<void> _revise(BuildContext context, Transaction old,
     if (!context.mounted) return;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AlertDialog(scrollable: true, 
         content: Text(e.money > 0
             ? AppLang.t(
                 'Sebagian sudah dibayar. Kembalikan ${formatRupiah(e.money)} kepada pelanggan, lalu lanjutkan.',
@@ -296,7 +296,7 @@ Future<void> _revise(BuildContext context, Transaction old,
     if (!context.mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (_) => AlertDialog(content: Text('$e')),
+      builder: (_) => AlertDialog(scrollable: true, content: Text('$e')),
     );
   }
 }
@@ -305,7 +305,7 @@ Future<void> _voidTransaction(
     BuildContext context, Transaction tx, VoidCallback? onChanged) async {
   final ok = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => AlertDialog(scrollable: true, 
       content: Text(AppLang.t(
           'Batalkan "${tx.itemName}" (${formatRupiah(tx.totalPrice)})? Saldo pelanggan ikut dikoreksi.',
           'Void "${tx.itemName}" (${formatRupiah(tx.totalPrice)})? The customer balance is corrected.', zh: '作废“${tx.itemName}”(${formatRupiah(tx.totalPrice)})?顾客余额会同步更正。', nan: '欲取消「${tx.itemName}」(${formatRupiah(tx.totalPrice)})?人客的數目會做伙改。')),
@@ -577,7 +577,7 @@ Future<void> _showEditCustomerDialog(
             if (newName.isEmpty) {
               await showDialog<void>(
                 context: ctx,
-                builder: (_) => AlertDialog(
+                builder: (_) => AlertDialog(scrollable: true, 
                   content: Text(AppLang.t('Nama pelanggan wajib diisi.', 'Customer name is required.', zh: '请填写顾客姓名。', nan: '請填人客的名。')),
                 ),
               );
@@ -615,7 +615,7 @@ Future<void> _confirmDeleteCustomer(
   if (current.debt > 0 || current.hasLentContainers) {
     await showDialog<void>(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (_) => AlertDialog(scrollable: true, 
         content: Text(AppLang.t(
             'Pelanggan ini belum bisa dihapus. Selesaikan dulu utang dan pinjamannya.',
             'This customer cannot be deleted yet. Settle the debt and lent items first.', zh: '暂时无法删除此顾客,请先结清欠款和借用物品。', nan: '這个人客猶袂當刣掉,請先清欠數佮借的物件。')),
@@ -625,7 +625,7 @@ Future<void> _confirmDeleteCustomer(
   }
   final confirm = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => AlertDialog(scrollable: true, 
       title: Text(AppLang.t('Hapus Pelanggan?', 'Delete Customer?', zh: '删除顾客?', nan: '欲刣掉人客?')),
       content: Text([
         AppLang.t(

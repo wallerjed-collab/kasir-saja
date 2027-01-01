@@ -169,8 +169,23 @@ jobs:
       - name: Build Release APK
         run: flutter build apk --release
 
+      - name: Build Release App Bundle
+        run: flutter build appbundle --release
+
+      - name: Check APK size (max 80 MB)
+        run: |
+          size=$(stat -c %s build/app/outputs/flutter-apk/app-release.apk)
+          echo "Ukuran APK: $((size / 1048576)) MB"
+          test "$size" -le $((80 * 1048576))
+
       - name: Upload Release APK
         uses: actions/upload-artifact@v6
         with:
           name: kasir-mikro-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload Release App Bundle
+        uses: actions/upload-artifact@v6
+        with:
+          name: kasir-mikro-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab

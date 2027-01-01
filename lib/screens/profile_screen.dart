@@ -63,7 +63,7 @@ class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
       if (backup != null && mounted) {
         final ok = await showDialog<bool>(
           context: context,
-          builder: (ctx) => AlertDialog(
+          builder: (ctx) => AlertDialog(scrollable: true, 
             title: Text(AppLang.t('Pulihkan data?', 'Restore data?', zh: '恢复数据?', nan: '欲恢復資料?')),
             content: Text(AppLang.t(
                 'SEMUA data di HP ini (semua mode usaha) diganti dengan isi cadangan: '

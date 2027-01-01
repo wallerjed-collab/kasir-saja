@@ -15,7 +15,7 @@ import 'wa_helper.dart';
 
 Future<void> _notice(BuildContext context, String text) => showDialog<void>(
       context: context,
-      builder: (_) => AlertDialog(content: Text(text)),
+      builder: (_) => AlertDialog(scrollable: true, content: Text(text)),
     );
 
 /// PNG of the locked-amount QR on a white background.
@@ -49,8 +49,9 @@ Future<void> sendBill(
     final hasQris = ShopProfile.qris.isNotEmpty;
     final picked = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final (key, icon, label, enabled) in [
@@ -73,7 +74,7 @@ Future<void> sendBill(
                 onTap: () => Navigator.pop(ctx, key),
               ),
           ],
-        ),
+        )),
       ),
     );
     if (picked == null || !context.mounted) return;

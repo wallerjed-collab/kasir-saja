@@ -108,7 +108,10 @@ class _ReceiptViewState extends State<ReceiptView> {
   }
 
   Widget _payment(Receipt r) {
-    if (r.paymentMethod == PaymentMethod.qris && r.total > 0) {
+    // A payment receipt is already settled; a QR would invite paying twice.
+    if (r.paymentMethod == PaymentMethod.qris &&
+        r.total > 0 &&
+        r.rows.first.type != TransactionType.repayment) {
       if (ShopProfile.qris.isEmpty) {
         return OutlinedButton(
           onPressed: () async {

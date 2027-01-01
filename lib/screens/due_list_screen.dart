@@ -253,7 +253,7 @@ class _DueListScreenState extends State<DueListScreen> {
   Future<bool> _confirm(String message) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AlertDialog(scrollable: true, 
         content: Text(message),
         actions: [
           TextButton(
@@ -300,7 +300,7 @@ class _DueListScreenState extends State<DueListScreen> {
                     ),
                     if (_visible.isEmpty)
                       Padding(
-                        padding: const EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(8),
                         child: Text(AppLang.t('Tidak ada yang cocok.', 'No matches.', zh: '没有匹配项。', nan: '揣無。')),
                       ),
                     Expanded(

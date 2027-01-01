@@ -429,7 +429,7 @@ class DatabaseHelper {
       return;
     }
     await txn.rawUpdate(
-        'UPDATE presets SET stock_qty = stock_qty + ? '
+        'UPDATE presets SET stock_qty = ROUND(stock_qty + ?, 3) '
         'WHERE id = ? AND track_stock = 1',
         [sign * row.quantity, row.presetId]);
   }
@@ -438,7 +438,7 @@ class DatabaseHelper {
   Future<void> restock(int presetId, double amount) async {
     final db = await database;
     await db.rawUpdate(
-        'UPDATE presets SET stock_qty = stock_qty + ? '
+        'UPDATE presets SET stock_qty = ROUND(stock_qty + ?, 3) '
         'WHERE id = ? AND track_stock = 1',
         [amount, presetId]);
   }
@@ -478,12 +478,18 @@ class DatabaseHelper {
         ? const <Map<String, Object?>>[]
         : await db.query('customers',
             where: 'id = ?', whereArgs: [first.customerId]);
+    final sold =
+        all.where((t) => t.type != TransactionType.repayment).toList();
+    // A debt payment (or a down payment whose sale was voided) has no sales
+    // row; the payment itself is then the receipt.
     return Receipt(
-      all.where((t) => t.type != TransactionType.repayment).toList(),
+      sold.isEmpty ? [first] : sold,
       customers.isEmpty ? null : Customer.fromMap(customers.first),
-      all
-          .where((t) => t.type == TransactionType.repayment)
-          .fold(0, (sum, t) => sum + t.totalPrice),
+      sold.isEmpty
+          ? 0
+          : all
+              .where((t) => t.type == TransactionType.repayment)
+              .fold(0, (sum, t) => sum + t.totalPrice),
     );
   }
 
@@ -721,7 +727,7 @@ class DatabaseHelper {
 
   /// Repairs sales rows whose unit cost is implausible (over twice the selling
   /// price): a line total is divided back by the quantity, anything else
-  /// becomes 0. Also run after a restore, as old backups skip the migration.
+  /// becomes 0. Also run when restoring a backup made before version 12.
   Future<void> _cleanCostPrices(DatabaseExecutor db) async {
     await db.execute('UPDATE transactions SET cost_price = 0 '
         'WHERE cost_price IS NULL OR cost_price < 0');
@@ -791,35 +797,6 @@ class DatabaseHelper {
       orderBy: 'name COLLATE NOCASE ASC',
     );
     return rows.map(Customer.fromMap).toList();
-  }
-
-  /// Updates editable fields of an existing customer; returns affected rows.
-  Future<int> updateCustomer(Customer customer) async {
-    final id = customer.id;
-    if (id == null) {
-      throw ArgumentError('Customer must have an id to be updated');
-    }
-    final db = await database;
-    return db.rawUpdate(
-      '''
-      UPDATE customers SET
-        name = ?, phone = ?, address = ?, mode = ?,
-        container_balance = ?, gallon_balance = ?, debt = ?, note = ?,
-        updated_at = datetime('now', 'localtime')
-      WHERE id = ?
-      ''',
-      [
-        customer.name,
-        customer.phone,
-        customer.address,
-        customer.mode.name,
-        customer.containerBalance,
-        customer.gallonBalance,
-        customer.debt,
-        customer.note,
-        id,
-      ],
-    );
   }
 
   /// Updates contact fields only, so balances are never overwritten by a
@@ -1058,39 +1035,6 @@ class DatabaseHelper {
     return rows.map(Transaction.fromMap).toList();
   }
 
-  /// Replaces an existing transaction row. Financial records are normally
-  /// immutable; use this only to correct data-entry mistakes, and remember
-  /// it does NOT recompute debt/container side effects.
-  Future<int> updateTransaction(Transaction tx) async {
-    final id = tx.id;
-    if (id == null) {
-      throw ArgumentError('Transaction must have an id to be updated');
-    }
-    final db = await database;
-    return db.rawUpdate(
-      '''
-      UPDATE transactions SET
-        customer_id = ?, mode = ?, type = ?, item_name = ?,
-        quantity = ?, unit = ?, unit_price = ?, total_price = ?,
-        payment_method = ?, note = ?
-      WHERE id = ?
-      ''',
-      [
-        tx.customerId,
-        tx.mode.name,
-        tx.type.value,
-        tx.itemName,
-        tx.quantity,
-        tx.unit,
-        tx.unitPrice,
-        tx.totalPrice,
-        tx.paymentMethod?.value,
-        tx.note,
-        id,
-      ],
-    );
-  }
-
   /// Sum of total_price per type, computed by SQLite so it stays correct
   /// while the history list is only partly loaded.
   Future<Map<TransactionType, int>> getPeriodTotals(
@@ -1296,8 +1240,10 @@ class DatabaseHelper {
   }
 
   /// Replaces all data with [tables] in one transaction: any bad row rolls
-  /// everything back and the current data stays as it was.
-  Future<void> importTables(Map<String, List<Map<String, Object?>>> tables) async {
+  /// everything back and the current data stays as it was. [schema] is the
+  /// database version the backup was made with.
+  Future<void> importTables(Map<String, List<Map<String, Object?>>> tables,
+      {required int schema}) async {
     final db = await database;
     await db.transaction((txn) async {
       // Receipt numbers issued after the backup must never be reused.
@@ -1318,16 +1264,10 @@ class DatabaseHelper {
             'UPDATE invoice_seq SET seq = MAX(seq, ?) WHERE day = ?',
             [row['seq'], row['day']]);
       }
-      await _cleanCostPrices(txn);
+      // Only older backups hold unrepaired costs; newer ones may hold real
+      // losses (cost above twice the price) that must stay untouched.
+      if (schema < 12) await _cleanCostPrices(txn);
     });
-  }
-
-  /// Deletes a transaction row. This does NOT reverse debt or container
-  /// side effects; use only to remove rows that never touched a customer
-  /// balance (e.g. a plain `penjualan` entered by mistake).
-  Future<int> deleteTransaction(int id) async {
-    final db = await database;
-    return db.delete('transactions', where: 'id = ?', whereArgs: [id]);
   }
 
   // ---------------------------------------------------------------------------
@@ -1493,7 +1433,7 @@ class DatabaseHelper {
     var collected = 0;
     var debtAdded = 0;
     var serviceCount = 0;
-    var cost = 0.0;
+    var cost = 0;
     var uncosted = 0;
     final countedUnit = mode == BusinessMode.pangkas
         ? 'kepala'
@@ -1509,7 +1449,8 @@ class DatabaseHelper {
       if (unitCost == 0) {
         uncosted += 1;
       } else {
-        cost += unitCost * t.quantity;
+        // Rounded per row so the card equals the sum of the chart.
+        cost += (unitCost * t.quantity).round();
       }
     }
 
@@ -1553,7 +1494,7 @@ class DatabaseHelper {
       debtOutstanding: await getTotalDebt(mode),
       containersLent: await getLentContainerCount(mode),
       serviceCount: serviceCount,
-      costTotal: cost.round(),
+      costTotal: cost,
       uncostedCount: uncosted,
       cashNet: cash['net'] as int,
       cashOut: cash['paid'] as int,
@@ -1577,7 +1518,7 @@ class DatabaseHelper {
     const where = 'mode = ? AND created_at >= ? AND created_at < ?';
     final width = to.difference(from).inDays > 31 ? 7 : 10;
     final sales = <String, int>{};
-    final cost = <String, double>{};
+    final cost = <String, int>{};
     final expense = <String, int>{};
     for (final row
         in await db.query('transactions', where: where, whereArgs: range)) {
@@ -1589,7 +1530,8 @@ class DatabaseHelper {
       final key = t.createdAt.substring(0, width);
       sales[key] = (sales[key] ?? 0) + t.totalPrice;
       if (t.type != TransactionType.containerIn) {
-        cost[key] = (cost[key] ?? 0) + (t.costPrice ?? 0) * t.quantity;
+        cost[key] =
+            (cost[key] ?? 0) + ((t.costPrice ?? 0) * t.quantity).round();
       }
     }
     for (final row
@@ -1605,7 +1547,7 @@ class DatabaseHelper {
         (
           label: k,
           sales: sales[k] ?? 0,
-          cost: (cost[k] ?? 0).round(),
+          cost: cost[k] ?? 0,
           expense: expense[k] ?? 0,
         ),
     ];

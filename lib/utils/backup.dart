@@ -89,7 +89,10 @@ Future<void> exportBackup() async {
 
 /// A checked backup, ready to be restored.
 class Backup {
-  Backup(this.tables, this.settings, this.files);
+  Backup(this.schema, this.tables, this.settings, this.files);
+
+  /// Database version of the app that wrote the backup.
+  final int schema;
   final Map<String, List<Map<String, Object?>>> tables;
   final Map<String, Object?> settings;
   final Map<String, List<int>> files;
@@ -155,6 +158,7 @@ Backup _parse(String text) {
     }
   }
   return Backup(
+    data['schema'] as int,
     tables,
     settings,
     {
@@ -181,7 +185,7 @@ Future<void> restoreBackup(Backup backup) async {
     row['image_path'] = moved[row['image_path']];
   }
   try {
-    await DatabaseHelper.instance.importTables(backup.tables);
+    await DatabaseHelper.instance.importTables(backup.tables, schema: backup.schema);
   } catch (_) {
     for (final path in moved.values) {
       await File(path).delete();

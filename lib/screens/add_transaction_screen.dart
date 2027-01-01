@@ -273,6 +273,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       TransactionType.containerIn => _quantity.round() * _fee,
       TransactionType.containerOut => null,
     };
+    // With the keyboard up on a short screen the bar would cover the form.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    if (keyboard > 0 && MediaQuery.sizeOf(context).height - keyboard < 300) {
+      return const SizedBox.shrink();
+    }
     // The padding keeps the bar above the keyboard.
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -357,7 +362,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     if (short.isEmpty) return true;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AlertDialog(scrollable: true, 
         title: Text(AppLang.t('Stok tidak cukup', 'Not enough stock', zh: '库存不足', nan: '存貨無夠')),
         content: Text('${short.join('\n')}\n\n${AppLang.t('Tetap simpan? Stok akan menjadi minus.', 'Save anyway? Stock will go negative.', zh: '仍要保存?库存将为负数。', nan: '猶是欲儉?存貨會變負數。')}'),
         actions: [
@@ -488,7 +493,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   Future<void> _confirmDiscard() async {
     final leave = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AlertDialog(scrollable: true, 
         content: Text(AppLang.t('Buang isi keranjang?', 'Discard the cart?', zh: '清空购物车?', nan: '欲擲掉購物籃?')),
         actions: [
           TextButton(

@@ -115,7 +115,7 @@ class _CashScreenState extends State<CashScreen> {
   Future<void> _delete(Map<String, Object?> row) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AlertDialog(scrollable: true, 
         content: Text(AppLang.t(
             'Hapus catatan "${row['note']}"?', 'Delete "${row['note']}"?', zh: '删除“${row['note']}”?', nan: '欲刣掉「${row['note']}」?')),
         actions: [

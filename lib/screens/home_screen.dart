@@ -66,8 +66,9 @@ class _HomeScreenState extends State<HomeScreen>
       arguments: widget.mode,
     );
     if (!mounted) return;
+    // Presets and stock can change even when no sale is saved.
+    setState(() => _reloadToken += 1);
     if (result == true) {
-      setState(() => _reloadToken += 1);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppLang.t('Transaksi tersimpan', 'Transaction saved', zh: '交易已保存', nan: '交易儉好矣'))),
       );
@@ -747,9 +748,10 @@ class _HistoryTabState extends State<_HistoryTab>
 
   @override
   void didUpdateWidget(_HistoryTab oldWidget) {
-    _selected = null;
     super.didUpdateWidget(oldWidget);
+    // Other rebuilds (such as the keyboard opening) keep the selection.
     if (oldWidget.token != widget.token) {
+      _selected = null;
       _future = _load();
     }
   }
@@ -804,6 +806,7 @@ class _HistoryTabState extends State<_HistoryTab>
     setState(() {
       _filter = filter;
       _range = range;
+      _selected = null;
       _limit = _pageSize;
       _future = _load();
     });
@@ -870,9 +873,11 @@ class _HistoryTabState extends State<_HistoryTab>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Column(
+    return LayoutBuilder(builder: (context, area) => Column(
       children: [
-        _filterBar(),
+        // Hidden when the keyboard leaves little height. Visibility keeps the
+        // slot, so the search field below does not lose focus.
+        Visibility(visible: area.maxHeight >= 240, child: _filterBar()),
         Row(
           children: [
             Expanded(
@@ -929,7 +934,8 @@ class _HistoryTabState extends State<_HistoryTab>
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) {
-              final wide = box.maxWidth >= 840;
+              // The detail pane needs height for its button and receipt.
+              final wide = box.maxWidth >= 840 && box.maxHeight >= 120;
               if (!wide) return _list(false);
               final selected = _selected;
               return Row(
@@ -965,7 +971,7 @@ class _HistoryTabState extends State<_HistoryTab>
           ),
         ),
       ],
-    );
+    ));
   }
 
   Future<void> _open(BuildContext context, Transaction tx) async {

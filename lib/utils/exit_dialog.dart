@@ -8,7 +8,7 @@ import 'app_lang.dart';
 Future<void> confirmExit(BuildContext context) async {
   final exit = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => AlertDialog(scrollable: true, 
       content: Text(AppLang.t('Ingin keluar dari aplikasi?', 'Exit app?', zh: '要退出应用吗?', nan: '欲離開 app?')),
       actions: [
         TextButton(

@@ -1,5 +1,7 @@
 # AGENTS.md — Panduan Kerja Agen untuk Proyek "Kasir Mikro"
 
+> **Kondisi aktual (1 Januari 2027).** Bagian ini menggantikan isi lama yang bertentangan: skema database versi 13 dengan 7 tabel (`customers`, `transactions`, `presets`, `change_log`, `invoice_seq`, `cash_entries`, `custom_modes`); 11 mode usaha dan mode kustom; 4 bahasa; dependency mengikuti `pubspec.yaml`; batas ukuran APK 80 MB.
+
 File ini adalah kontrak kerja untuk semua agen AI (dan developer manusia) yang mengubah repositori ini.
 Baca bersama **SPEC.md**: SPEC.md = spesifikasi teknis (sumber kebenaran), AGENTS.md = aturan proses. Jika keduanya bertentangan soal struktur/skema/dependency, SPEC.md yang menang; soal cara kerja, file ini yang menang.
 

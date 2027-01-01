@@ -274,7 +274,7 @@ class _PresetScreenState extends State<PresetScreen> {
   Future<void> _delete(Preset preset) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => AlertDialog(scrollable: true, 
         content: Text(AppLang.t('Hapus preset "${preset.itemName}"?',
             'Delete preset "${preset.itemName}"?', zh: '删除预设“${preset.itemName}”?', nan: '欲刣掉預設「${preset.itemName}」?')),
         actions: [

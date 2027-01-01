@@ -1,5 +1,7 @@
 # SPEC.md — Kasir Mikro
 
+> **Kondisi aktual (1 Januari 2027).** Bagian ini menggantikan isi lama yang bertentangan: skema database versi 13 dengan 7 tabel (`customers`, `transactions`, `presets`, `change_log`, `invoice_seq`, `cash_entries`, `custom_modes`); 11 mode usaha dan mode kustom; 4 bahasa; dependency mengikuti `pubspec.yaml`; batas ukuran APK 80 MB.
+
 **Kasir Mikro** adalah aplikasi kasir Android berbasis **Flutter (Dart)** + **SQLite (sqflite)** untuk usaha rumahan. Dokumen ini adalah spesifikasi teknis dan *single source of truth* untuk implementasi. Semua perubahan kode wajib konsisten dengan dokumen ini; aturan kerja agen/developer ada di `AGENTS.md`.
 
 ## Ringkasan Aplikasi
